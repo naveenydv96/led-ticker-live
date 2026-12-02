@@ -50,11 +50,10 @@
     }
     .center-text {
       justify-self: center;
-      font-size: 20px;
+      font-size: 22px;
       font-weight: 700;
       letter-spacing: 1.5px;
       color: #eab308;
-      text-transform: uppercase;
       white-space: nowrap;
     }
     .stats-group {
@@ -86,7 +85,6 @@
     .dec { color: #ef4444; font-weight: 700; }
     .clock { color: #9ca3af; }
 
-    /* Thin 30-second rotation progress bar */
     .progress-track {
       width: 100vw;
       height: 3px;
@@ -106,27 +104,35 @@
       height: calc(100vh - 57px);
       transition: opacity 0.25s ease;
     }
-    /* View 1: Nifty 50 (10x5) */
+    /* Slide 1: Nifty 50 (10x5) */
     .grid.layout-nifty {
       grid-template-columns: repeat(10, 1fr);
       grid-template-rows: repeat(5, 1fr);
     }
-    /* View 2: BankNifty 14 stocks (7x2) */
+    /* Slide 2: BankNifty 14 stocks (7x2) */
     .grid.layout-bank {
       grid-template-columns: repeat(7, 1fr);
       grid-template-rows: repeat(2, 1fr);
       gap: 8px;
       padding: 10px;
     }
-    /* View 3: 12 Sectoral Indices (4x3) */
+    /* Slide 3: 12 Sectoral Indices (4x3) */
     .grid.layout-sectors {
       grid-template-columns: repeat(4, 1fr);
       grid-template-rows: repeat(3, 1fr);
       gap: 10px;
       padding: 10px;
     }
+    /* Slide 4: 6 Key Indices & Crude (3x2) */
+    .grid.layout-indices {
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 14px;
+      padding: 14px;
+    }
 
     .tile {
+      position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -136,6 +142,55 @@
       text-align: center;
       transition: background-color 0.4s ease;
     }
+
+    /* Abnormal Move Highlight (±2% or more) */
+    @keyframes pulse-up {
+      0%, 100% { box-shadow: inset 0 0 0 2px #86efac, 0 0 12px rgba(74, 222, 128, 0.7); }
+      50%      { box-shadow: inset 0 0 0 3px #fef08a, 0 0 20px rgba(250, 204, 21, 0.9); }
+    }
+    @keyframes pulse-down {
+      0%, 100% { box-shadow: inset 0 0 0 2px #fca5a5, 0 0 12px rgba(248, 113, 113, 0.7); }
+      50%      { box-shadow: inset 0 0 0 3px #fef08a, 0 0 20px rgba(250, 204, 21, 0.9); }
+    }
+    .tile.abnormal-up {
+      animation: pulse-up 1.6s infinite;
+      z-index: 2;
+    }
+    .tile.abnormal-down {
+      animation: pulse-down 1.6s infinite;
+      z-index: 2;
+    }
+
+    /* Day High & Day Low Badges (Top-Left) */
+    .high-badge, .low-badge {
+      position: absolute;
+      top: 5px;
+      left: 6px;
+      font-family: 'Geist Mono', monospace;
+      font-size: 0.72vw;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 3px;
+      letter-spacing: 0.4px;
+    }
+    .high-badge {
+      background-color: #fef08a;
+      color: #0b0e14;
+    }
+    .low-badge {
+      background-color: #fecaca;
+      color: #7f1d1d;
+    }
+
+    /* ±2% Move Badge (Top-Right) */
+    .alert-badge {
+      position: absolute;
+      top: 4px;
+      right: 6px;
+      font-size: 0.95vw;
+      color: #fef08a;
+    }
+
     .sym {
       font-weight: 700;
       letter-spacing: 0.4px;
@@ -155,7 +210,7 @@
       opacity: 0.88;
     }
 
-    /* Font scaling per layout for 55-inch readability */
+    /* Font scaling per slide */
     .layout-nifty .sym { font-size: 1.15vw; margin-bottom: 3px; }
     .layout-nifty .pct { font-size: 1.2vw; }
     .layout-nifty .ltp { font-size: 0.85vw; margin-top: 2px; }
@@ -167,6 +222,10 @@
     .layout-sectors .sym { font-size: 1.8vw; margin-bottom: 10px; }
     .layout-sectors .pct { font-size: 2.5vw; }
     .layout-sectors .ltp { font-size: 1.3vw; margin-top: 8px; }
+
+    .layout-indices .sym { font-size: 2.2vw; margin-bottom: 14px; }
+    .layout-indices .pct { font-size: 3.4vw; }
+    .layout-indices .ltp { font-size: 1.7vw; margin-top: 10px; }
   </style>
 </head>
 <body>
@@ -176,8 +235,7 @@
       <div id="index-pill" class="index-pill">Loading...</div>
     </div>
 
-    <!-- CHANGE YOUR CUSTOM WORDS BELOW -->
-    <div class="center-text">JAI MAHAKAL</div>
+    <div class="center-text">Jai Mahakal</div>
 
     <div class="stats-group">
       <span id="adv-dec"></span>
@@ -185,6 +243,7 @@
         <span id="dot-0" class="dot active"></span>
         <span id="dot-1" class="dot"></span>
         <span id="dot-2" class="dot"></span>
+        <span id="dot-3" class="dot"></span>
       </div>
       <span id="clock" class="clock">--:--:-- IST</span>
     </div>
@@ -197,23 +256,26 @@
   <div id="grid" class="grid layout-nifty"></div>
 
   <script>
-    const ROTATE_MS = 30000; // 30 seconds per view
+    const ROTATE_MS = 30000;        // 30 seconds per slide
+    const ABNORMAL_THRESHOLD = 2.0; // Highlight stocks moving >= +2% or <= -2%
+
     const VIEWS = [
-      { key: "nifty50",   title: "NIFTY 50",    layout: "layout-nifty",   isSector: false },
-      { key: "banknifty", title: "BANKNIFTY",   layout: "layout-bank",    isSector: false },
-      { key: "sectors",   title: "NSE SECTORS", layout: "layout-sectors", isSector: true  }
+      { key: "nifty50",    title: "NIFTY 50",      layout: "layout-nifty",   isIndexView: false },
+      { key: "banknifty",  title: "BANKNIFTY",     layout: "layout-bank",    isIndexView: false },
+      { key: "sectors",    title: "NSE SECTORS",   layout: "layout-sectors", isIndexView: true  },
+      { key: "allIndices", title: "MAJOR INDICES", layout: "layout-indices", isIndexView: true  }
     ];
 
     let currentViewIdx = 0;
     let marketData = null;
 
     function getTileColor(pct) {
-      if (pct >= 2.5) return "#15803d";
+      if (pct >= 2.0) return "#15803d";
       if (pct >= 1.0) return "#16a34a";
       if (pct > 0)    return "#1e5631";
       if (pct === 0)  return "#2a2e39";
       if (pct > -1.0) return "#7f1d1d";
-      if (pct > -2.5) return "#b91c1c";
+      if (pct > -2.0) return "#b91c1c";
       return "#dc2626";
     }
 
@@ -230,7 +292,7 @@
       const bar = document.getElementById("progress-bar");
       bar.style.transition = "none";
       bar.style.width = "0%";
-      void bar.offsetWidth; // trigger reflow
+      void bar.offsetWidth;
       bar.style.transition = `width ${ROTATE_MS}ms linear`;
       bar.style.width = "100%";
     }
@@ -240,15 +302,17 @@
 
       const view = VIEWS[currentViewIdx];
       const items = [...(marketData[view.key] || [])];
-      items.sort((a, b) => b.changePct - a.changePct);
 
-      // Update header title & dots
+      // Keep Major Indices in fixed order; sort other slides by % change
+      if (view.key !== "allIndices") {
+        items.sort((a, b) => b.changePct - a.changePct);
+      }
+
       document.getElementById("view-title").textContent = view.title;
       VIEWS.forEach((_, idx) => {
         document.getElementById(`dot-${idx}`).classList.toggle("active", idx === currentViewIdx);
       });
 
-      // Update index pill (Nifty 50 for Nifty/Sectors, BankNifty for BankNifty view)
       const idxData = view.key === "banknifty"
         ? marketData.indices?.banknifty
         : marketData.indices?.nifty50;
@@ -256,12 +320,11 @@
       if (idxData) {
         const sign = idxData.change >= 0 ? "+" : "";
         const pill = document.getElementById("index-pill");
-        const prefix = view.isSector ? "NIFTY " : "";
+        const prefix = view.isIndexView ? "NIFTY " : "";
         pill.textContent = `${prefix}${idxData.price.toLocaleString("en-IN")} (${sign}${idxData.changePct.toFixed(2)}%)`;
         pill.style.color = idxData.change >= 0 ? "#22c55e" : "#ef4444";
       }
 
-      // Update Advance / Decline count for the active view
       let adv = 0, dec = 0;
       items.forEach(s => {
         if (s.changePct > 0) adv++;
@@ -270,14 +333,32 @@
       document.getElementById("adv-dec").innerHTML =
         `<span class="adv">▲ ${adv}</span> &nbsp;|&nbsp; <span class="dec">▼ ${dec}</span>`;
 
-      // Render tiles
       const grid = document.getElementById("grid");
       grid.className = `grid ${view.layout}`;
       grid.innerHTML = items.map(s => {
         const sign = s.changePct > 0 ? "+" : "";
-        const pricePrefix = view.isSector ? "" : "₹";
+        const pricePrefix = s.prefix !== undefined ? s.prefix : (view.isIndexView ? "" : "₹");
+
+        let abnormalClass = "";
+        let alertBadge = "";
+        let extremeBadge = "";
+
+        if (!view.isIndexView) {
+          if (Math.abs(s.changePct) >= ABNORMAL_THRESHOLD) {
+            abnormalClass = s.changePct > 0 ? "abnormal-up" : "abnormal-down";
+            alertBadge = `<span class="alert-badge">⚡</span>`;
+          }
+          if (s.isDayHigh) {
+            extremeBadge = `<span class="high-badge">H</span>`;
+          } else if (s.isDayLow) {
+            extremeBadge = `<span class="low-badge">L</span>`;
+          }
+        }
+
         return `
-          <div class="tile" style="background-color: ${getTileColor(s.changePct)}">
+          <div class="tile ${abnormalClass}" style="background-color: ${getTileColor(s.changePct)}">
+            ${extremeBadge}
+            ${alertBadge}
             <div class="sym">${s.symbol}</div>
             <div class="pct">${sign}${s.changePct.toFixed(2)}%</div>
             <div class="ltp">${pricePrefix}${s.price.toLocaleString("en-IN")}</div>
@@ -313,7 +394,6 @@
     fetchMarketData();
     restartProgressBar();
 
-    // Refresh live prices every 15 seconds & rotate views every 30 seconds
     setInterval(fetchMarketData, 15000);
     setInterval(rotateView, ROTATE_MS);
   </script>
