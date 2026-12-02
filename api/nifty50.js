@@ -30,23 +30,24 @@ export default async function handler(req, res) {
     { symbol: "^CNXPSUBANK", name: "NIFTY PSU BANK" },
     { symbol: "^CNXINFRA", name: "NIFTY INFRA" },
     { symbol: "^CNXMEDIA", name: "NIFTY MEDIA" },
-    { symbol: "^CNXFIN", fallback: "NIFTY_FIN_SERVICE.NS", name: "NIFTY FIN SERV" }
+    { symbol: "^CNXFIN", name: "NIFTY FIN SERV" }
   ];
 
-  async function fetchQuote(yahooSymbol, displaySymbol, fallbackSymbol = null) {
+  async function fetchQuote(yahooSymbol, displaySymbol) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
     try {
       const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=1d`;
       const response = await fetch(url, {
-        headers: { "User-Agent": "Mozilla/5.0" }
+        headers: { "User-Agent": "Mozilla/5.0" },
+        signal: controller.signal
       });
-      if (!response.ok) {
-        return fallbackSymbol ? fetchQuote(fallbackSymbol, displaySymbol) : null;
-      }
+      clearTimeout(timer);
+      if (!response.ok) return null;
+
       const data = await response.json();
       const meta = data?.chart?.result?.[0]?.meta;
-      if (!meta || meta.regularMarketPrice == null) {
-        return fallbackSymbol ? fetchQuote(fallbackSymbol, displaySymbol) : null;
-      }
+      if (!meta || meta.regularMarketPrice == null) return null;
 
       const price = meta.regularMarketPrice;
       const prevClose = meta.chartPreviousClose || meta.previousClose;
@@ -55,49 +56,56 @@ export default async function handler(req, res) {
       const change = price - prevClose;
       const changePct = prevClose ? (change / prevClose) * 100 : 0;
 
-      // Flag as Day High or Day Low if trading within 0.3% of intraday extremes
-      const isDayHigh = Boolean(dayHigh && dayHigh > 0 && price >= dayHigh * 0.997);
-      const isDayLow = Boolean(dayLow && dayLow > 0 && price <= dayLow * 1.003);
-
       return {
         symbol: displaySymbol,
         price: Number(price.toFixed(2)),
         change: Number(change.toFixed(2)),
         changePct: Number(changePct.toFixed(2)),
-        isDayHigh,
-        isDayLow
+        isDayHigh: Boolean(dayHigh && dayHigh > 0 && price >= dayHigh * 0.997),
+        isDayLow: Boolean(dayLow && dayLow > 0 && price <= dayLow * 1.003)
       };
     } catch {
-      return fallbackSymbol ? fetchQuote(fallbackSymbol, displaySymbol) : null;
+      clearTimeout(timer);
+      return null;
     }
+  }
+
+  // Fetch in batches of 20 to avoid Yahoo rate-limits and Vercel timeouts
+  async function fetchInBatches(tasks, batchSize = 20) {
+    const results = [];
+    for (let i = 0; i < tasks.length; i += batchSize) {
+      const batch = tasks.slice(i, i + batchSize);
+      const batchRes = await Promise.all(batch.map((fn) => fn()));
+      results.push(...batchRes);
+    }
+    return results;
   }
 
   try {
     const uniqueStocks = [...new Set([...nifty50Symbols, ...bankNiftySymbols])];
 
-    const [
-      niftyIndex,
-      sensexIndex,
-      bankNiftyIndex,
-      midcap50Index,
-      vixIndex,
-      wtiCrude,
-      usdInr,
-      stockResults,
-      sectorResults
-    ] = await Promise.all([
-      fetchQuote("^NSEI", "NIFTY 50"),
-      fetchQuote("^BSESN", "SENSEX"),
-      fetchQuote("^NSEBANK", "BANKNIFTY"),
-      fetchQuote("^NSEMDCP50", "MIDCAP 50"),
-      fetchQuote("^INDIAVIX", "INDIA VIX"),
-      fetchQuote("CL=F", "WTI CRUDE"),
-      fetchQuote("INR=X", "USDINR"),
-      Promise.all(uniqueStocks.map((sym) => fetchQuote(`${sym}.NS`, sym))),
-      Promise.all(sectorDefinitions.map((sec) => fetchQuote(sec.symbol, sec.name, sec.fallback)))
-    ]);
+    const indexTasks = [
+      () => fetchQuote("^NSEI", "NIFTY 50"),
+      () => fetchQuote("^BSESN", "SENSEX"),
+      () => fetchQuote("^NSEBANK", "BANKNIFTY"),
+      () => fetchQuote("^NSEMDCP50", "MIDCAP 50"),
+      () => fetchQuote("^INDIAVIX", "INDIA VIX"),
+      () => fetchQuote("CL=F", "WTI CRUDE"),
+      () => fetchQuote("INR=X", "USDINR")
+    ];
 
-    // Convert live WTI Crude (USD) to MCX-equivalent INR price
+    const stockTasks = uniqueStocks.map((sym) => () => fetchQuote(`${sym}.NS`, sym));
+    const sectorTasks = sectorDefinitions.map((sec) => () => fetchQuote(sec.symbol, sec.name));
+
+    const allTasks = [...indexTasks, ...stockTasks, ...sectorTasks];
+    const allResults = await fetchInBatches(allTasks, 20);
+
+    const [niftyIndex, sensexIndex, bankNiftyIndex, midcap50Index, vixIndex, wtiCrude, usdInr] =
+      allResults.slice(0, indexTasks.length);
+
+    const stockResults = allResults.slice(indexTasks.length, indexTasks.length + stockTasks.length);
+    const sectorResults = allResults.slice(indexTasks.length + stockTasks.length);
+
     let crudeMcx = null;
     if (wtiCrude && usdInr) {
       crudeMcx = {
@@ -125,10 +133,6 @@ export default async function handler(req, res) {
     const stockMap = new Map();
     stockResults.filter(Boolean).forEach((item) => stockMap.set(item.symbol, item));
 
-    const nifty50 = nifty50Symbols.map((s) => stockMap.get(s)).filter(Boolean);
-    const banknifty = bankNiftySymbols.map((s) => stockMap.get(s)).filter(Boolean);
-    const sectors = sectorResults.filter(Boolean);
-
     res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=10");
     res.status(200).json({
       indices: {
@@ -136,9 +140,9 @@ export default async function handler(req, res) {
         banknifty: bankNiftyIndex
       },
       allIndices,
-      nifty50,
-      banknifty,
-      sectors,
+      nifty50: nifty50Symbols.map((s) => stockMap.get(s)).filter(Boolean),
+      banknifty: bankNiftySymbols.map((s) => stockMap.get(s)).filter(Boolean),
+      sectors: sectorResults.filter(Boolean),
       updatedAt: new Date().toISOString()
     });
   } catch (err) {
