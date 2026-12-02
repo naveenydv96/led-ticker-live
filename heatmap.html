@@ -133,14 +133,17 @@
 
     .tile {
       position: relative;
+      container-type: size;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 4%;
       border-radius: 6px;
-      padding: 6px;
+      padding: 6%;
       text-align: center;
       transition: background-color 0.4s ease;
+      overflow: hidden;
     }
 
     /* Abnormal Move Highlight (±2% or more) */
@@ -164,14 +167,16 @@
     /* Day High & Day Low Badges (Top-Left) */
     .high-badge, .low-badge {
       position: absolute;
-      top: 5px;
-      left: 6px;
+      top: 5%;
+      left: 5%;
       font-family: 'Geist Mono', monospace;
-      font-size: 0.72vw;
+      font-size: 0.75vw;
+      font-size: min(9cqi, 12cqh);
       font-weight: 800;
       padding: 1px 5px;
       border-radius: 3px;
       letter-spacing: 0.4px;
+      line-height: 1.2;
     }
     .high-badge {
       background-color: #fef08a;
@@ -185,47 +190,58 @@
     /* ±2% Move Badge (Top-Right) */
     .alert-badge {
       position: absolute;
-      top: 4px;
-      right: 6px;
+      top: 4%;
+      right: 5%;
       font-size: 0.95vw;
+      font-size: min(11cqi, 14cqh);
       color: #fef08a;
+      line-height: 1;
     }
 
+    /* Auto-scaled text based on each tile's exact block size */
     .sym {
       font-weight: 700;
       letter-spacing: 0.4px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 95%;
+      max-width: 96%;
+      line-height: 1.1;
+      font-size: min(12.5cqi, 21cqh);
     }
     .pct {
       font-family: 'Geist Mono', monospace;
       font-variant-numeric: tabular-nums;
       font-weight: 700;
+      line-height: 1.1;
+      font-size: min(17cqi, 27cqh);
     }
     .ltp {
       font-family: 'Geist Mono', monospace;
       font-variant-numeric: tabular-nums;
-      opacity: 0.88;
+      opacity: 0.9;
+      line-height: 1.1;
+      font-size: min(10.5cqi, 16cqh);
     }
 
-    /* Font scaling per slide */
-    .layout-nifty .sym { font-size: 1.15vw; margin-bottom: 3px; }
-    .layout-nifty .pct { font-size: 1.2vw; }
-    .layout-nifty .ltp { font-size: 0.85vw; margin-top: 2px; }
+    /* Fallbacks for older Smart TV browsers without container query support */
+    @supports not (font-size: 1cqi) {
+      .layout-nifty .sym { font-size: 1.15vw; }
+      .layout-nifty .pct { font-size: 1.35vw; }
+      .layout-nifty .ltp { font-size: 0.9vw; }
 
-    .layout-bank .sym { font-size: 1.55vw; margin-bottom: 8px; }
-    .layout-bank .pct { font-size: 2.1vw; }
-    .layout-bank .ltp { font-size: 1.2vw; margin-top: 6px; }
+      .layout-bank .sym { font-size: 1.6vw; }
+      .layout-bank .pct { font-size: 2.3vw; }
+      .layout-bank .ltp { font-size: 1.3vw; }
 
-    .layout-sectors .sym { font-size: 1.8vw; margin-bottom: 10px; }
-    .layout-sectors .pct { font-size: 2.5vw; }
-    .layout-sectors .ltp { font-size: 1.3vw; margin-top: 8px; }
+      .layout-sectors .sym { font-size: 2.1vw; }
+      .layout-sectors .pct { font-size: 3.0vw; }
+      .layout-sectors .ltp { font-size: 1.6vw; }
 
-    .layout-indices .sym { font-size: 2.2vw; margin-bottom: 14px; }
-    .layout-indices .pct { font-size: 3.4vw; }
-    .layout-indices .ltp { font-size: 1.7vw; margin-top: 10px; }
+      .layout-indices .sym { font-size: 2.8vw; }
+      .layout-indices .pct { font-size: 4.2vw; }
+      .layout-indices .ltp { font-size: 2.1vw; }
+    }
   </style>
 </head>
 <body>
@@ -400,6 +416,3 @@
     setInterval(fetchMarketData, 15000);
 
     scheduleNextRotation();
-  </script>
-</body>
-</html>
