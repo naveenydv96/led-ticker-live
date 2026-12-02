@@ -1,31 +1,186 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Market Heatmap</title>
-    <!-- Auto-refreshes the TV browser every 60 seconds -->
-    <meta http-equiv="refresh" content="60">
-    <style>
-        body, html {
-            margin: 0;
-            padding: 0;
-            width: 100vw;
-            height: 100vh;
-            overflow: hidden; 
-            background-color: #131722; 
-        }
-        /* Forces the copied widget to stretch full screen on the TV */
-        .tradingview-widget-container { width: 100vw; height: 100vh; }
-        .tradingview-widget-container iframe { width: 100vw !important; height: 100vh !important; }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nifty 50 Live Heatmap</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@600;700&family=Geist+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body, html {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #0b0e14;
+      color: #ffffff;
+      font-family: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .header {
+      height: 54px;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background-color: #131722;
+      border-bottom: 1px solid #2a2e39;
+    }
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      color: #f3f4f6;
+    }
+    .index-pill {
+      font-family: 'Geist Mono', monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 18px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 6px;
+      background: #1e222d;
+    }
+    .stats-group {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-family: 'Geist Mono', monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 16px;
+    }
+    .adv { color: #22c55e; font-weight: 700; }
+    .dec { color: #ef4444; font-weight: 700; }
+    .clock { color: #9ca3af; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      grid-template-rows: repeat(5, 1fr);
+      gap: 4px;
+      padding: 6px;
+      width: 100vw;
+      height: calc(100vh - 54px);
+    }
+    .tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      padding: 4px;
+      text-align: center;
+      transition: background-color 0.4s ease;
+    }
+    .sym {
+      font-size: 1.15vw;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      margin-bottom: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 95%;
+    }
+    .pct {
+      font-family: 'Geist Mono', monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 1.2vw;
+      font-weight: 700;
+    }
+    .ltp {
+      font-family: 'Geist Mono', monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.85vw;
+      opacity: 0.85;
+      margin-top: 2px;
+    }
+  </style>
 </head>
 <body>
-    
-    <script type="module" src="https://widgets.tradingview-widget.com/w/en/tv-heatmap.js"></script>
+  <div class="header">
+    <div class="title-group">
+      <div class="title">NIFTY 50 LIVE</div>
+      <div id="nifty-index" class="index-pill">Loading...</div>
+    </div>
+    <div class="stats-group">
+      <span id="adv-dec"></span>
+      <span id="clock" class="clock">--:--:-- IST</span>
+    </div>
+  </div>
 
-<tv-heatmap heatmap-type="stock" data-source="SENSEX" grouping="no_group" block-size="market_cap_basic" block-color="change" theme="dark"></tv-heatmap>
+  <div id="grid" class="grid"></div>
 
+  <script>
+    function getTileColor(pct) {
+      if (pct >= 2.5) return "#15803d";
+      if (pct >= 1.0) return "#16a34a";
+      if (pct > 0)    return "#1e5631";
+      if (pct === 0)  return "#2a2e39";
+      if (pct > -1.0) return "#7f1d1d";
+      if (pct > -2.5) return "#b91c1c";
+      return "#dc2626";
+    }
 
+    function updateClock() {
+      const now = new Date();
+      const ist = now.toLocaleTimeString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour12: false
+      });
+      document.getElementById("clock").textContent = `${ist} IST`;
+    }
+
+    async function loadData() {
+      try {
+        const res = await fetch("/api/nifty50");
+        const data = await res.json();
+
+        // Update Nifty 50 Index Header
+        if (data.index) {
+          const idx = data.index;
+          const sign = idx.change >= 0 ? "+" : "";
+          const el = document.getElementById("nifty-index");
+          el.textContent = `${idx.price.toLocaleString("en-IN")} (${sign}${idx.changePct.toFixed(2)}%)`;
+          el.style.color = idx.change >= 0 ? "#22c55e" : "#ef4444";
+        }
+
+        // Count Advances / Declines
+        let adv = 0, dec = 0;
+        data.stocks.forEach(s => {
+          if (s.changePct > 0) adv++;
+          else if (s.changePct < 0) dec++;
+        });
+        document.getElementById("adv-dec").innerHTML =
+          `<span class="adv">▲ ${adv}</span> &nbsp;|&nbsp; <span class="dec">▼ ${dec}</span>`;
+
+        // Render 50 Tiles
+        const grid = document.getElementById("grid");
+        grid.innerHTML = data.stocks.map(s => {
+          const sign = s.changePct > 0 ? "+" : "";
+          return `
+            <div class="tile" style="background-color: ${getTileColor(s.changePct)}">
+              <div class="sym">${s.symbol}</div>
+              <div class="pct">${sign}${s.changePct.toFixed(2)}%</div>
+              <div class="ltp">₹${s.price.toLocaleString("en-IN")}</div>
+            </div>
+          `;
+        }).join("");
+      } catch (e) {
+        console.error("Error loading heatmap:", e);
+      }
+    }
+
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    loadData();
+    // Silently refresh live prices every 15 seconds without flickering
+    setInterval(loadData, 15000);
+  </script>
 </body>
 </html>
