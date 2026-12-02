@@ -12,14 +12,12 @@ export default async function handler(req, res) {
     "JIOFIN", "MAXHEALTH", "TATACONSUM", "HDFCLIFE", "TMPV"
   ];
 
-  // All 14 Nifty Bank constituents
   const bankNiftySymbols = [
     "HDFCBANK", "ICICIBANK", "SBIN", "KOTAKBANK", "AXISBANK",
     "PNB", "UNIONBANK", "BANKBARODA", "CANBK", "FEDERALBNK",
     "AUBANK", "IDFCFIRSTB", "INDUSINDBK", "YESBANK"
   ];
 
-  // 12 major NSE Sectoral Indices on Yahoo Finance
   const sectorDefinitions = [
     { symbol: "^NSEBANK", name: "NIFTY BANK" },
     { symbol: "^CNXIT", name: "NIFTY IT" },
@@ -52,14 +50,22 @@ export default async function handler(req, res) {
 
       const price = meta.regularMarketPrice;
       const prevClose = meta.chartPreviousClose || meta.previousClose;
+      const dayHigh = meta.regularMarketDayHigh || null;
+      const dayLow = meta.regularMarketDayLow || null;
       const change = price - prevClose;
       const changePct = prevClose ? (change / prevClose) * 100 : 0;
+
+      // Flag as Day High or Day Low if trading within 0.3% of intraday extremes
+      const isDayHigh = Boolean(dayHigh && dayHigh > 0 && price >= dayHigh * 0.997);
+      const isDayLow = Boolean(dayLow && dayLow > 0 && price <= dayLow * 1.003);
 
       return {
         symbol: displaySymbol,
         price: Number(price.toFixed(2)),
         change: Number(change.toFixed(2)),
-        changePct: Number(changePct.toFixed(2))
+        changePct: Number(changePct.toFixed(2)),
+        isDayHigh,
+        isDayLow
       };
     } catch {
       return fallbackSymbol ? fetchQuote(fallbackSymbol, displaySymbol) : null;
@@ -67,15 +73,54 @@ export default async function handler(req, res) {
   }
 
   try {
-    // Deduplicate stocks so overlapping banks are fetched only once
     const uniqueStocks = [...new Set([...nifty50Symbols, ...bankNiftySymbols])];
 
-    const [niftyIndex, bankNiftyIndex, stockResults, sectorResults] = await Promise.all([
+    const [
+      niftyIndex,
+      sensexIndex,
+      bankNiftyIndex,
+      midcap50Index,
+      vixIndex,
+      wtiCrude,
+      usdInr,
+      stockResults,
+      sectorResults
+    ] = await Promise.all([
       fetchQuote("^NSEI", "NIFTY 50"),
+      fetchQuote("^BSESN", "SENSEX"),
       fetchQuote("^NSEBANK", "BANKNIFTY"),
+      fetchQuote("^NSEMDCP50", "MIDCAP 50"),
+      fetchQuote("^INDIAVIX", "INDIA VIX"),
+      fetchQuote("CL=F", "WTI CRUDE"),
+      fetchQuote("INR=X", "USDINR"),
       Promise.all(uniqueStocks.map((sym) => fetchQuote(`${sym}.NS`, sym))),
       Promise.all(sectorDefinitions.map((sec) => fetchQuote(sec.symbol, sec.name, sec.fallback)))
     ]);
+
+    // Convert live WTI Crude (USD) to MCX-equivalent INR price
+    let crudeMcx = null;
+    if (wtiCrude && usdInr) {
+      crudeMcx = {
+        symbol: "CRUDE OIL MCX",
+        price: Math.round(wtiCrude.price * usdInr.price),
+        change: Number((wtiCrude.change * usdInr.price).toFixed(2)),
+        changePct: wtiCrude.changePct,
+        isDayHigh: wtiCrude.isDayHigh,
+        isDayLow: wtiCrude.isDayLow,
+        prefix: "₹"
+      };
+    } else if (wtiCrude) {
+      crudeMcx = { ...wtiCrude, symbol: "CRUDE OIL (WTI)", prefix: "$" };
+    }
+
+    const allIndices = [
+      niftyIndex,
+      sensexIndex,
+      bankNiftyIndex,
+      midcap50Index,
+      crudeMcx,
+      vixIndex
+    ].filter(Boolean);
 
     const stockMap = new Map();
     stockResults.filter(Boolean).forEach((item) => stockMap.set(item.symbol, item));
@@ -90,6 +135,7 @@ export default async function handler(req, res) {
         nifty50: niftyIndex,
         banknifty: bankNiftyIndex
       },
+      allIndices,
       nifty50,
       banknifty,
       sectors,
