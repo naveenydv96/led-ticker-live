@@ -104,26 +104,22 @@
       height: calc(100vh - 57px);
       transition: opacity 0.25s ease;
     }
-    /* Slide 1: Nifty 50 (10x5) */
     .grid.layout-nifty {
       grid-template-columns: repeat(10, 1fr);
       grid-template-rows: repeat(5, 1fr);
     }
-    /* Slide 2: BankNifty 14 stocks (7x2) */
     .grid.layout-bank {
       grid-template-columns: repeat(7, 1fr);
       grid-template-rows: repeat(2, 1fr);
       gap: 8px;
       padding: 10px;
     }
-    /* Slide 3: 12 Sectoral Indices (4x3) */
     .grid.layout-sectors {
       grid-template-columns: repeat(4, 1fr);
       grid-template-rows: repeat(3, 1fr);
       gap: 10px;
       padding: 10px;
     }
-    /* Slide 4: 6 Key Indices & Crude (3x2) */
     .grid.layout-indices {
       grid-template-columns: repeat(3, 1fr);
       grid-template-rows: repeat(2, 1fr);
@@ -133,7 +129,6 @@
 
     .tile {
       position: relative;
-      container-type: size;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -146,7 +141,6 @@
       overflow: hidden;
     }
 
-    /* Abnormal Move Highlight (±2% or more) */
     @keyframes pulse-up {
       0%, 100% { box-shadow: inset 0 0 0 2px #86efac, 0 0 12px rgba(74, 222, 128, 0.7); }
       50%      { box-shadow: inset 0 0 0 3px #fef08a, 0 0 20px rgba(250, 204, 21, 0.9); }
@@ -164,41 +158,30 @@
       z-index: 2;
     }
 
-    /* Day High & Day Low Badges (Top-Left) */
     .high-badge, .low-badge {
       position: absolute;
-      top: 5%;
-      left: 5%;
+      top: 5px;
+      left: 6px;
       font-family: 'Geist Mono', monospace;
       font-size: 0.75vw;
-      font-size: min(9cqi, 12cqh);
       font-weight: 800;
       padding: 1px 5px;
       border-radius: 3px;
       letter-spacing: 0.4px;
       line-height: 1.2;
     }
-    .high-badge {
-      background-color: #fef08a;
-      color: #0b0e14;
-    }
-    .low-badge {
-      background-color: #fecaca;
-      color: #7f1d1d;
-    }
+    .high-badge { background-color: #fef08a; color: #0b0e14; }
+    .low-badge  { background-color: #fecaca; color: #7f1d1d; }
 
-    /* ±2% Move Badge (Top-Right) */
     .alert-badge {
       position: absolute;
-      top: 4%;
-      right: 5%;
+      top: 4px;
+      right: 6px;
       font-size: 0.95vw;
-      font-size: min(11cqi, 14cqh);
       color: #fef08a;
       line-height: 1;
     }
 
-    /* Auto-scaled text based on each tile's exact block size */
     .sym {
       font-weight: 700;
       letter-spacing: 0.4px;
@@ -207,41 +190,36 @@
       text-overflow: ellipsis;
       max-width: 96%;
       line-height: 1.1;
-      font-size: min(12.5cqi, 21cqh);
     }
     .pct {
       font-family: 'Geist Mono', monospace;
       font-variant-numeric: tabular-nums;
       font-weight: 700;
       line-height: 1.1;
-      font-size: min(17cqi, 27cqh);
     }
     .ltp {
       font-family: 'Geist Mono', monospace;
       font-variant-numeric: tabular-nums;
       opacity: 0.9;
       line-height: 1.1;
-      font-size: min(10.5cqi, 16cqh);
     }
 
-    /* Fallbacks for older Smart TV browsers without container query support */
-    @supports not (font-size: 1cqi) {
-      .layout-nifty .sym { font-size: 1.15vw; }
-      .layout-nifty .pct { font-size: 1.35vw; }
-      .layout-nifty .ltp { font-size: 0.9vw; }
+    /* Block-proportional font sizes for all TV browsers */
+    .layout-nifty .sym { font-size: 1.15vw; }
+    .layout-nifty .pct { font-size: 1.35vw; }
+    .layout-nifty .ltp { font-size: 0.9vw; }
 
-      .layout-bank .sym { font-size: 1.6vw; }
-      .layout-bank .pct { font-size: 2.3vw; }
-      .layout-bank .ltp { font-size: 1.3vw; }
+    .layout-bank .sym { font-size: 1.6vw; }
+    .layout-bank .pct { font-size: 2.3vw; }
+    .layout-bank .ltp { font-size: 1.3vw; }
 
-      .layout-sectors .sym { font-size: 2.1vw; }
-      .layout-sectors .pct { font-size: 3.0vw; }
-      .layout-sectors .ltp { font-size: 1.6vw; }
+    .layout-sectors .sym { font-size: 2.1vw; }
+    .layout-sectors .pct { font-size: 3.0vw; }
+    .layout-sectors .ltp { font-size: 1.6vw; }
 
-      .layout-indices .sym { font-size: 2.8vw; }
-      .layout-indices .pct { font-size: 4.2vw; }
-      .layout-indices .ltp { font-size: 2.1vw; }
-    }
+    .layout-indices .sym { font-size: 2.8vw; }
+    .layout-indices .pct { font-size: 4.2vw; }
+    .layout-indices .ltp { font-size: 2.1vw; }
   </style>
 </head>
 <body>
@@ -272,18 +250,17 @@
   <div id="grid" class="grid layout-nifty"></div>
 
   <script>
-    const ABNORMAL_THRESHOLD = 2.0; // Highlight stocks moving >= +2% or <= -2%
+    var ABNORMAL_THRESHOLD = 2.0;
 
-    // Custom slide durations: 30000 = 30s, 10000 = 10s
-    const VIEWS = [
+    var VIEWS = [
       { key: "nifty50",    title: "NIFTY 50",      layout: "layout-nifty",   isIndexView: false, duration: 30000 },
       { key: "banknifty",  title: "BANKNIFTY",     layout: "layout-bank",    isIndexView: false, duration: 10000 },
       { key: "sectors",    title: "NSE SECTORS",   layout: "layout-sectors", isIndexView: true,  duration: 10000 },
       { key: "allIndices", title: "MAJOR INDICES", layout: "layout-indices", isIndexView: true,  duration: 10000 }
     ];
 
-    let currentViewIdx = 0;
-    let marketData = null;
+    var currentViewIdx = 0;
+    var marketData = null;
 
     function getTileColor(pct) {
       if (pct >= 2.0) return "#15803d";
@@ -296,111 +273,128 @@
     }
 
     function updateClock() {
-      const now = new Date();
-      const ist = now.toLocaleTimeString("en-IN", {
+      var now = new Date();
+      var ist = now.toLocaleTimeString("en-IN", {
         timeZone: "Asia/Kolkata",
         hour12: false
       });
-      document.getElementById("clock").textContent = `${ist} IST`;
+      document.getElementById("clock").textContent = ist + " IST";
     }
 
     function restartProgressBar(durationMs) {
-      const bar = document.getElementById("progress-bar");
+      var bar = document.getElementById("progress-bar");
       bar.style.transition = "none";
       bar.style.width = "0%";
       void bar.offsetWidth;
-      bar.style.transition = `width ${durationMs}ms linear`;
+      bar.style.transition = "width " + durationMs + "ms linear";
       bar.style.width = "100%";
     }
 
     function renderCurrentView() {
       if (!marketData) return;
 
-      const view = VIEWS[currentViewIdx];
-      const items = [...(marketData[view.key] || [])];
+      var view = VIEWS[currentViewIdx];
+      var rawItems = marketData[view.key] || [];
+      var items = rawItems.slice();
 
-      // Keep Major Indices in fixed order; sort other slides by % change
       if (view.key !== "allIndices") {
-        items.sort((a, b) => b.changePct - a.changePct);
+        items.sort(function(a, b) { return b.changePct - a.changePct; });
       }
 
       document.getElementById("view-title").textContent = view.title;
-      VIEWS.forEach((_, idx) => {
-        document.getElementById(`dot-${idx}`).classList.toggle("active", idx === currentViewIdx);
-      });
+      for (var i = 0; i < VIEWS.length; i++) {
+        var dot = document.getElementById("dot-" + i);
+        if (dot) {
+          dot.className = i === currentViewIdx ? "dot active" : "dot";
+        }
+      }
 
-      const idxData = view.key === "banknifty"
-        ? marketData.indices?.banknifty
-        : marketData.indices?.nifty50;
+      var idxData = null;
+      if (marketData.indices) {
+        idxData = view.key === "banknifty"
+          ? marketData.indices.banknifty
+          : marketData.indices.nifty50;
+      }
 
       if (idxData) {
-        const sign = idxData.change >= 0 ? "+" : "";
-        const pill = document.getElementById("index-pill");
-        const prefix = view.isIndexView ? "NIFTY " : "";
-        pill.textContent = `${prefix}${idxData.price.toLocaleString("en-IN")} (${sign}${idxData.changePct.toFixed(2)}%)`;
+        var sign = idxData.change >= 0 ? "+" : "";
+        var pill = document.getElementById("index-pill");
+        var prefix = view.isIndexView ? "NIFTY " : "";
+        pill.textContent = prefix + idxData.price.toLocaleString("en-IN") + " (" + sign + idxData.changePct.toFixed(2) + "%)";
         pill.style.color = idxData.change >= 0 ? "#22c55e" : "#ef4444";
       }
 
-      let adv = 0, dec = 0;
-      items.forEach(s => {
-        if (s.changePct > 0) adv++;
-        else if (s.changePct < 0) dec++;
-      });
+      var adv = 0, dec = 0;
+      for (var j = 0; j < items.length; j++) {
+        if (items[j].changePct > 0) adv++;
+        else if (items[j].changePct < 0) dec++;
+      }
       document.getElementById("adv-dec").innerHTML =
-        `<span class="adv">▲ ${adv}</span> &nbsp;|&nbsp; <span class="dec">▼ ${dec}</span>`;
+        '<span class="adv">▲ ' + adv + '</span> &nbsp;|&nbsp; <span class="dec">▼ ' + dec + '</span>';
 
-      const grid = document.getElementById("grid");
-      grid.className = `grid ${view.layout}`;
-      grid.innerHTML = items.map(s => {
-        const sign = s.changePct > 0 ? "+" : "";
-        const pricePrefix = s.prefix !== undefined ? s.prefix : (view.isIndexView ? "" : "₹");
+      var grid = document.getElementById("grid");
+      grid.className = "grid " + view.layout;
 
-        let abnormalClass = "";
-        let alertBadge = "";
-        let extremeBadge = "";
+      var html = "";
+      for (var k = 0; k < items.length; k++) {
+        var s = items[k];
+        var sSign = s.changePct > 0 ? "+" : "";
+        var pricePrefix = s.prefix !== undefined ? s.prefix : (view.isIndexView ? "" : "₹");
+
+        var abnormalClass = "";
+        var alertBadge = "";
+        var extremeBadge = "";
 
         if (!view.isIndexView) {
           if (Math.abs(s.changePct) >= ABNORMAL_THRESHOLD) {
             abnormalClass = s.changePct > 0 ? "abnormal-up" : "abnormal-down";
-            alertBadge = `<span class="alert-badge">⚡</span>`;
+            alertBadge = '<span class="alert-badge">⚡</span>';
           }
           if (s.isDayHigh) {
-            extremeBadge = `<span class="high-badge">H</span>`;
+            extremeBadge = '<span class="high-badge">H</span>';
           } else if (s.isDayLow) {
-            extremeBadge = `<span class="low-badge">L</span>`;
+            extremeBadge = '<span class="low-badge">L</span>';
           }
         }
 
-        return `
-          <div class="tile ${abnormalClass}" style="background-color: ${getTileColor(s.changePct)}">
-            ${extremeBadge}
-            ${alertBadge}
-            <div class="sym">${s.symbol}</div>
-            <div class="pct">${sign}${s.changePct.toFixed(2)}%</div>
-            <div class="ltp">${pricePrefix}${s.price.toLocaleString("en-IN")}</div>
-          </div>
-        `;
-      }).join("");
+        html +=
+          '<div class="tile ' + abnormalClass + '" style="background-color:' + getTileColor(s.changePct) + '">' +
+            extremeBadge +
+            alertBadge +
+            '<div class="sym">' + s.symbol + '</div>' +
+            '<div class="pct">' + sSign + s.changePct.toFixed(2) + '%</div>' +
+            '<div class="ltp">' + pricePrefix + s.price.toLocaleString("en-IN") + '</div>' +
+          '</div>';
+      }
+      grid.innerHTML = html;
     }
 
-    async function fetchMarketData() {
-      try {
-        const res = await fetch("/api/nifty50");
-        marketData = await res.json();
-        renderCurrentView();
-      } catch (e) {
-        console.error("Error fetching data:", e);
-      }
+    function fetchMarketData() {
+      fetch("/api/nifty50")
+        .then(function(res) {
+          if (!res.ok) throw new Error("API " + res.status);
+          return res.json();
+        })
+        .then(function(data) {
+          if (data.error) throw new Error(data.error);
+          marketData = data;
+          renderCurrentView();
+        })
+        .catch(function(err) {
+          var pill = document.getElementById("index-pill");
+          pill.textContent = "Error: " + err.message;
+          pill.style.color = "#ef4444";
+        });
     }
 
     function scheduleNextRotation() {
-      const duration = VIEWS[currentViewIdx].duration;
+      var duration = VIEWS[currentViewIdx].duration;
       restartProgressBar(duration);
 
-      setTimeout(() => {
-        const grid = document.getElementById("grid");
+      setTimeout(function() {
+        var grid = document.getElementById("grid");
         grid.style.opacity = "0";
-        setTimeout(() => {
+        setTimeout(function() {
           currentViewIdx = (currentViewIdx + 1) % VIEWS.length;
           renderCurrentView();
           grid.style.opacity = "1";
@@ -416,3 +410,6 @@
     setInterval(fetchMarketData, 15000);
 
     scheduleNextRotation();
+  </script>
+</body>
+</html>
