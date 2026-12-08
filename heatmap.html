@@ -124,7 +124,6 @@
       padding: 5px;
       width: 100vw;
       height: calc(100vh - 57px);
-      transition: opacity 0.25s ease;
     }
     .grid.layout-nifty {
       grid-template-columns: repeat(7, 1fr);
@@ -409,7 +408,7 @@
     <div id="progress-bar" class="progress-bar"></div>
   </div>
 
-  <div id="grid" class="grid layout-nifty mode-fade"></div>
+  <div id="grid" class="grid layout-nifty mode-slide"></div>
 
   <script>
     window.onerror = function(msg) {
@@ -420,8 +419,8 @@
       }
     };
 
-    // Change "fade" to "slide" to compare Smooth Fade vs. Vertical Slide
-    var TRANSITION_MODE = "fade";
+    // "slide" = Vertical Slide Flip | "fade" = Smooth Fade
+    var TRANSITION_MODE = "slide";
 
     var ABNORMAL_THRESHOLD = 2.0;
     var REFRESH_MS = 10000;
@@ -745,19 +744,15 @@
       xhr.send();
     }
 
+    // Instant slide switch — zero blackout between slides
     function scheduleNextRotation() {
       var duration = VIEWS[currentViewIdx].duration;
       restartProgressBar(duration);
 
       setTimeout(function() {
-        var grid = document.getElementById("grid");
-        grid.style.opacity = "0";
-        setTimeout(function() {
-          currentViewIdx = (currentViewIdx + 1) % VIEWS.length;
-          renderCurrentView(false);
-          grid.style.opacity = "1";
-          scheduleNextRotation();
-        }, 250);
+        currentViewIdx = (currentViewIdx + 1) % VIEWS.length;
+        renderCurrentView(false);
+        scheduleNextRotation();
       }, duration);
     }
 
