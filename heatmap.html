@@ -15,14 +15,14 @@
       overflow: hidden;
       background-color: #0b0e14;
       color: #ffffff;
-      font-family: 'Barlow', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Barlow', Arial, sans-serif;
     }
     .header {
       height: 54px;
       padding: 0 20px;
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
+      display: flex;
       align-items: center;
+      justify-content: space-between;
       background-color: #131722;
       border-bottom: 1px solid #2a2e39;
     }
@@ -30,10 +30,10 @@
       display: flex;
       align-items: center;
       gap: 14px;
-      justify-self: start;
+      flex: 1;
     }
     .view-badge {
-      font-family: 'Barlow Condensed', sans-serif;
+      font-family: 'Barlow Condensed', Arial, sans-serif;
       font-size: 22px;
       font-weight: 700;
       letter-spacing: 1px;
@@ -41,7 +41,7 @@
       white-space: nowrap;
     }
     .index-pill {
-      font-family: 'Barlow', sans-serif;
+      font-family: 'Barlow', Arial, sans-serif;
       font-variant-numeric: tabular-nums;
       font-size: 18px;
       font-weight: 700;
@@ -51,8 +51,9 @@
       white-space: nowrap;
     }
     .center-text {
-      justify-self: center;
-      font-family: 'Cinzel', serif;
+      flex: 1;
+      text-align: center;
+      font-family: 'Cinzel', Georgia, serif;
       font-size: 24px;
       font-weight: 700;
       letter-spacing: 2.5px;
@@ -60,11 +61,12 @@
       white-space: nowrap;
     }
     .stats-group {
+      flex: 1;
       display: flex;
       align-items: center;
+      justify-content: flex-end;
       gap: 18px;
-      justify-self: end;
-      font-family: 'Barlow', sans-serif;
+      font-family: 'Barlow', Arial, sans-serif;
       font-variant-numeric: tabular-nums;
       font-size: 17px;
       font-weight: 600;
@@ -79,7 +81,6 @@
       height: 8px;
       border-radius: 50%;
       background: #374151;
-      transition: background 0.3s ease, transform 0.3s ease;
     }
     .dot.active {
       background: #eab308;
@@ -125,7 +126,6 @@
       height: calc(100vh - 57px);
       transition: opacity 0.25s ease;
     }
-    /* Slide 1: 7x8 grid (56 cells - 6 center cells = 50 Nifty stocks) */
     .grid.layout-nifty {
       grid-template-columns: repeat(7, 1fr);
       grid-template-rows: repeat(8, 1fr);
@@ -149,7 +149,6 @@
       padding: 14px;
     }
 
-    /* Center NIFTY 50 Hero Box */
     .nifty-center-tile {
       position: relative;
       grid-column: 3 / 6;
@@ -168,7 +167,7 @@
       overflow: hidden;
     }
     .nifty-center-title {
-      font-family: 'Barlow Condensed', sans-serif;
+      font-family: 'Barlow Condensed', Arial, sans-serif;
       font-size: 3.4vw;
       font-weight: 700;
       letter-spacing: 2px;
@@ -176,7 +175,7 @@
       line-height: 1;
     }
     .nifty-center-value {
-      font-family: 'Barlow', sans-serif;
+      font-family: 'Barlow', Arial, sans-serif;
       font-variant-numeric: tabular-nums;
       font-size: 2.8vw;
       font-weight: 700;
@@ -204,7 +203,6 @@
       overflow: hidden;
     }
 
-    /* Live 5-Second Tick Flash Overlay */
     .flash-overlay {
       position: absolute;
       top: 0;
@@ -246,7 +244,7 @@
       position: absolute;
       top: 4px;
       left: 5px;
-      font-family: 'Barlow', sans-serif;
+      font-family: 'Barlow', Arial, sans-serif;
       font-size: 0.72vw;
       font-weight: 700;
       padding: 1px 4px;
@@ -268,7 +266,7 @@
     }
 
     .sym {
-      font-family: 'Barlow Condensed', sans-serif;
+      font-family: 'Barlow Condensed', Arial, sans-serif;
       font-weight: 700;
       letter-spacing: 0.6px;
       white-space: nowrap;
@@ -278,20 +276,19 @@
       line-height: 1.05;
     }
     .pct {
-      font-family: 'Barlow', sans-serif;
+      font-family: 'Barlow', Arial, sans-serif;
       font-variant-numeric: tabular-nums;
       font-weight: 700;
       line-height: 1.05;
     }
     .ltp {
-      font-family: 'Barlow', sans-serif;
+      font-family: 'Barlow', Arial, sans-serif;
       font-variant-numeric: tabular-nums;
       font-weight: 600;
       opacity: 0.9;
       line-height: 1.05;
     }
 
-    /* Block-proportional font sizes */
     .layout-nifty .sym { font-size: 1.55vw; }
     .layout-nifty .pct { font-size: 1.35vw; }
     .layout-nifty .ltp { font-size: 0.85vw; }
@@ -340,8 +337,17 @@
   <div id="grid" class="grid layout-nifty"></div>
 
   <script>
+    // Catch any browser error and show it in the top pill
+    window.onerror = function(msg) {
+      var pill = document.getElementById("index-pill");
+      if (pill) {
+        pill.textContent = "JS Err: " + msg;
+        pill.style.color = "#ef4444";
+      }
+    };
+
     var ABNORMAL_THRESHOLD = 2.0;
-    var REFRESH_MS = 5000; // 5-second live tick interval
+    var REFRESH_MS = 5000;
 
     var VIEWS = [
       { key: "nifty50",    title: "NIFTY 50",      layout: "layout-nifty",   isIndexView: false, duration: 30000 },
@@ -355,6 +361,29 @@
     var prevPrices = {};
     var tickDir = {};
 
+    function pad2(n) {
+      return n < 10 ? "0" + n : "" + n;
+    }
+
+    // Pure math IST clock (UTC + 5:30) — works on every Smart TV browser
+    function updateClock() {
+      try {
+        var now = new Date();
+        var utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
+        var ist = new Date(utcMs + (5.5 * 3600000));
+        var str = pad2(ist.getHours()) + ":" + pad2(ist.getMinutes()) + ":" + pad2(ist.getSeconds()) + " IST";
+        document.getElementById("clock").textContent = str;
+      } catch (e) {}
+    }
+
+    function formatNum(num) {
+      try {
+        return Number(num).toLocaleString("en-IN");
+      } catch (e) {
+        return String(num);
+      }
+    }
+
     function getTileColor(pct) {
       if (pct >= 2.0) return "#15803d";
       if (pct >= 1.0) return "#16a34a";
@@ -365,17 +394,9 @@
       return "#dc2626";
     }
 
-    function updateClock() {
-      var now = new Date();
-      var ist = now.toLocaleTimeString("en-IN", {
-        timeZone: "Asia/Kolkata",
-        hour12: false
-      });
-      document.getElementById("clock").textContent = ist + " IST";
-    }
-
     function restartProgressBar(durationMs) {
       var bar = document.getElementById("progress-bar");
+      if (!bar) return;
       bar.style.transition = "none";
       bar.style.width = "0%";
       void bar.offsetWidth;
@@ -421,3 +442,161 @@
 
       document.getElementById("view-title").textContent = view.title;
       for (var i = 0; i < VIEWS.length; i++) {
+        var dot = document.getElementById("dot-" + i);
+        if (dot) {
+          dot.className = i === currentViewIdx ? "dot active" : "dot";
+        }
+      }
+
+      var idxData = null;
+      if (marketData.indices) {
+        idxData = view.key === "banknifty"
+          ? marketData.indices.banknifty
+          : marketData.indices.nifty50;
+      }
+
+      if (idxData) {
+        var sign = idxData.change >= 0 ? "+" : "";
+        var pill = document.getElementById("index-pill");
+        var prefix = view.isIndexView ? "NIFTY " : "";
+        pill.textContent = prefix + formatNum(idxData.price) + " (" + sign + idxData.changePct.toFixed(2) + "%)";
+        pill.style.color = idxData.change >= 0 ? "#22c55e" : "#ef4444";
+      }
+
+      var adv = 0, dec = 0;
+      for (var j = 0; j < items.length; j++) {
+        if (items[j].changePct > 0) adv++;
+        else if (items[j].changePct < 0) dec++;
+      }
+      document.getElementById("adv-dec").innerHTML =
+        '<span class="adv">▲ ' + adv + '</span> &nbsp;|&nbsp; <span class="dec">▼ ' + dec + '</span>';
+
+      var grid = document.getElementById("grid");
+      grid.className = "grid " + view.layout;
+
+      var html = "";
+
+      if (view.key === "nifty50" && idxData) {
+        var isUp = idxData.change >= 0;
+        var triHtml = isUp
+          ? '<span class="tri-up">▲</span>'
+          : '<span class="tri-down">▼</span>';
+        var pts = Math.abs(idxData.change).toFixed(2);
+        var niftyPrice = idxData.price.toFixed(2);
+        var heroFlash = (showFlash && tickDir["__NIFTY_HERO__"])
+          ? '<div class="flash-overlay ' + tickDir["__NIFTY_HERO__"] + '"></div>'
+          : '';
+
+        html +=
+          '<div class="nifty-center-tile">' +
+            heroFlash +
+            '<div class="nifty-center-title">NIFTY 50</div>' +
+            '<div class="nifty-center-value">' +
+              '<span>' + niftyPrice + '</span>' +
+              triHtml +
+              '<span>' + pts + '</span>' +
+            '</div>' +
+          '</div>';
+      }
+
+      for (var k = 0; k < items.length; k++) {
+        var s = items[k];
+        var sSign = s.changePct > 0 ? "+" : "";
+        var pricePrefix = s.prefix !== undefined ? s.prefix : (view.isIndexView ? "" : "₹");
+
+        var abnormalClass = "";
+        var alertBadge = "";
+        var extremeBadge = "";
+
+        if (!view.isIndexView) {
+          if (Math.abs(s.changePct) >= ABNORMAL_THRESHOLD) {
+            abnormalClass = s.changePct > 0 ? "abnormal-up" : "abnormal-down";
+            alertBadge = '<span class="alert-badge">⚡</span>';
+          }
+          if (s.isDayHigh) {
+            extremeBadge = '<span class="high-badge">H</span>';
+          } else if (s.isDayLow) {
+            extremeBadge = '<span class="low-badge">L</span>';
+          }
+        }
+
+        var flashHtml = (showFlash && tickDir[s.symbol])
+          ? '<div class="flash-overlay ' + tickDir[s.symbol] + '"></div>'
+          : '';
+
+        html +=
+          '<div class="tile ' + abnormalClass + '" style="background-color:' + getTileColor(s.changePct) + '">' +
+            flashHtml +
+            extremeBadge +
+            alertBadge +
+            '<div class="sym">' + s.symbol + '</div>' +
+            '<div class="pct">' + sSign + s.changePct.toFixed(2) + '%</div>' +
+            '<div class="ltp">' + pricePrefix + formatNum(s.price) + '</div>' +
+          '</div>';
+      }
+      grid.innerHTML = html;
+    }
+
+    // Use XMLHttpRequest for 100% compatibility on older Smart TV browsers
+    function fetchMarketData() {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "/api/nifty50?t=" + new Date().getTime(), true);
+      xhr.timeout = 9000;
+      xhr.onreadystatechange = function() {
+        if (xhr.readyState === 4) {
+          var pill = document.getElementById("index-pill");
+          if (xhr.status === 200) {
+            try {
+              var data = JSON.parse(xhr.responseText);
+              if (data.error) {
+                pill.textContent = "API Err: " + data.error;
+                pill.style.color = "#ef4444";
+                return;
+              }
+              recordTickChanges(data);
+              marketData = data;
+              renderCurrentView(true);
+            } catch (e) {
+              pill.textContent = "Parse Err";
+              pill.style.color = "#ef4444";
+            }
+          } else {
+            pill.textContent = "HTTP " + xhr.status;
+            pill.style.color = "#ef4444";
+          }
+        }
+      };
+      xhr.ontimeout = function() {
+        var pill = document.getElementById("index-pill");
+        pill.textContent = "Timeout";
+        pill.style.color = "#ef4444";
+      };
+      xhr.send();
+    }
+
+    function scheduleNextRotation() {
+      var duration = VIEWS[currentViewIdx].duration;
+      restartProgressBar(duration);
+
+      setTimeout(function() {
+        var grid = document.getElementById("grid");
+        grid.style.opacity = "0";
+        setTimeout(function() {
+          currentViewIdx = (currentViewIdx + 1) % VIEWS.length;
+          renderCurrentView(false);
+          grid.style.opacity = "1";
+          scheduleNextRotation();
+        }, 250);
+      }, duration);
+    }
+
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    fetchMarketData();
+    setInterval(fetchMarketData, REFRESH_MS);
+
+    scheduleNextRotation();
+  </script>
+</body>
+</html>
