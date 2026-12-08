@@ -133,7 +133,8 @@ export default async function handler(req, res) {
     const stockMap = new Map();
     stockResults.filter(Boolean).forEach((item) => stockMap.set(item.symbol, item));
 
-    res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=10");
+    // 4-second cache to support 5-second live tick polling
+    res.setHeader("Cache-Control", "s-maxage=4, stale-while-revalidate=2");
     res.status(200).json({
       indices: {
         nifty50: niftyIndex,
