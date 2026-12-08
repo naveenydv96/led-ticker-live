@@ -177,6 +177,58 @@
     .roll-up   { animation: digit-roll-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
     .roll-down { animation: digit-roll-down 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
+    /* Option C: Alternating Middle Line (% Change <-> Point Change, 5s each) */
+    .swap-box {
+      position: relative;
+      width: 100%;
+      height: 1.25em;
+      overflow: hidden;
+      font-family: 'Barlow', Arial, sans-serif;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      line-height: 1.25em;
+    }
+    .swap-item {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+    }
+
+    /* Mode 1: Smooth Fade (10s total = 5s % + 5s pts) */
+    @keyframes fade-a {
+      0%, 44%   { opacity: 1; }
+      50%, 94%  { opacity: 0; }
+      100%      { opacity: 1; }
+    }
+    @keyframes fade-b {
+      0%, 44%   { opacity: 0; }
+      50%, 94%  { opacity: 1; }
+      100%      { opacity: 0; }
+    }
+    .mode-fade .swap-pct { animation: fade-a 10s ease-in-out infinite; }
+    .mode-fade .swap-pts { animation: fade-b 10s ease-in-out infinite; }
+
+    /* Mode 2: Vertical Slide / Flip (10s total = 5s % + 5s pts) */
+    @keyframes slide-a {
+      0%, 44%   { transform: translateY(0%); opacity: 1; }
+      50%       { transform: translateY(-100%); opacity: 0; }
+      50.1%, 94%{ transform: translateY(100%); opacity: 0; }
+      100%      { transform: translateY(0%); opacity: 1; }
+    }
+    @keyframes slide-b {
+      0%, 44%   { transform: translateY(100%); opacity: 0; }
+      50%, 94%  { transform: translateY(0%); opacity: 1; }
+      100%      { transform: translateY(-100%); opacity: 0; }
+    }
+    .mode-slide .swap-pct { animation: slide-a 10s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+    .mode-slide .swap-pts { animation: slide-b 10s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+
     /* Center NIFTY 50 Hero Box */
     .nifty-center-tile {
       position: relative;
@@ -304,12 +356,6 @@
       max-width: 96%;
       line-height: 1.05;
     }
-    .pct {
-      font-family: 'Barlow', Arial, sans-serif;
-      font-variant-numeric: tabular-nums;
-      font-weight: 700;
-      line-height: 1.1;
-    }
     .ltp {
       font-family: 'Barlow', Arial, sans-serif;
       font-variant-numeric: tabular-nums;
@@ -318,21 +364,21 @@
       line-height: 1.1;
     }
 
-    .layout-nifty .sym { font-size: 1.55vw; }
-    .layout-nifty .pct { font-size: 1.35vw; }
-    .layout-nifty .ltp { font-size: 0.85vw; }
+    .layout-nifty .sym      { font-size: 1.55vw; }
+    .layout-nifty .swap-box { font-size: 1.35vw; }
+    .layout-nifty .ltp      { font-size: 0.85vw; }
 
-    .layout-bank .sym { font-size: 2.0vw; }
-    .layout-bank .pct { font-size: 2.3vw; }
-    .layout-bank .ltp { font-size: 1.35vw; }
+    .layout-bank .sym      { font-size: 2.0vw; }
+    .layout-bank .swap-box { font-size: 2.3vw; }
+    .layout-bank .ltp      { font-size: 1.35vw; }
 
-    .layout-sectors .sym { font-size: 2.6vw; }
-    .layout-sectors .pct { font-size: 3.0vw; }
-    .layout-sectors .ltp { font-size: 1.65vw; }
+    .layout-sectors .sym      { font-size: 2.6vw; }
+    .layout-sectors .swap-box { font-size: 3.0vw; }
+    .layout-sectors .ltp      { font-size: 1.65vw; }
 
-    .layout-indices .sym { font-size: 3.4vw; }
-    .layout-indices .pct { font-size: 4.2vw; }
-    .layout-indices .ltp { font-size: 2.15vw; }
+    .layout-indices .sym      { font-size: 3.4vw; }
+    .layout-indices .swap-box { font-size: 4.2vw; }
+    .layout-indices .ltp      { font-size: 2.15vw; }
   </style>
 </head>
 <body>
@@ -363,7 +409,7 @@
     <div id="progress-bar" class="progress-bar"></div>
   </div>
 
-  <div id="grid" class="grid layout-nifty"></div>
+  <div id="grid" class="grid layout-nifty mode-fade"></div>
 
   <script>
     window.onerror = function(msg) {
@@ -374,8 +420,11 @@
       }
     };
 
+    // Change "fade" to "slide" to compare Smooth Fade vs. Vertical Slide
+    var TRANSITION_MODE = "fade";
+
     var ABNORMAL_THRESHOLD = 2.0;
-    var REFRESH_MS = 10000; // 10 seconds for reliable Yahoo updates
+    var REFRESH_MS = 10000;
 
     var VIEWS = [
       { key: "nifty50",    title: "NIFTY 50",      layout: "layout-nifty",   isIndexView: false, duration: 30000 },
@@ -387,7 +436,6 @@
     var currentViewIdx = 0;
     var marketData = null;
 
-    // Stores previous values so only changed digits roll
     var prevState = {};
     var lastTick = {};
 
@@ -413,7 +461,6 @@
       }
     }
 
-    // Rolls only the individual digits that changed between oldStr and newStr
     function buildRollingHtml(newStr, oldStr, isUp, enableAnim) {
       if (!enableAnim || !oldStr || newStr === oldStr) {
         return newStr;
@@ -471,19 +518,22 @@
           var prev = prevState[key];
           var newPriceStr = formatNum(item.price);
           var newPctStr = (item.changePct > 0 ? "+" : "") + item.changePct.toFixed(2) + "%";
+          var newPtsStr = (item.change > 0 ? "+" : "") + item.change.toFixed(2);
 
           if (prev && item.price !== prev.price) {
             lastTick[key] = {
               isUp: item.price > prev.price,
               oldPriceStr: prev.priceStr,
               oldPctStr: prev.pctStr,
+              oldPtsStr: prev.ptsStr,
               flash: item.price > prev.price ? "flash-up" : "flash-down"
             };
           }
           prevState[key] = {
             price: item.price,
             priceStr: newPriceStr,
-            pctStr: newPctStr
+            pctStr: newPctStr,
+            ptsStr: newPtsStr
           };
         }
       }
@@ -552,12 +602,12 @@
       document.getElementById("adv-dec").innerHTML =
         '<span class="adv">▲ ' + adv + '</span> &nbsp;|&nbsp; <span class="dec">▼ ' + dec + '</span>';
 
+      var modeClass = TRANSITION_MODE === "slide" ? "mode-slide" : "mode-fade";
       var grid = document.getElementById("grid");
-      grid.className = "grid " + view.layout;
+      grid.className = "grid " + view.layout + " " + modeClass;
 
       var html = "";
 
-      // Center NIFTY 50 Hero Box on Slide 1 with rolling digits
       if (view.key === "nifty50" && idxData) {
         var isUp = idxData.change >= 0;
         var triHtml = isUp
@@ -598,9 +648,11 @@
       for (var k = 0; k < items.length; k++) {
         var s = items[k];
         var sSign = s.changePct > 0 ? "+" : "";
+        var ptsSign = s.change > 0 ? "+" : "";
         var pricePrefix = s.prefix !== undefined ? s.prefix : (view.isIndexView ? "" : "₹");
         var priceStr = formatNum(s.price);
         var pctStr = sSign + s.changePct.toFixed(2) + "%";
+        var chgStr = ptsSign + s.change.toFixed(2);
         var tick = lastTick[s.symbol];
 
         var abnormalClass = "";
@@ -631,6 +683,12 @@
           tick ? tick.isUp : true,
           showAnim
         );
+        var rollingPts = buildRollingHtml(
+          chgStr,
+          tick ? tick.oldPtsStr : null,
+          tick ? tick.isUp : true,
+          showAnim
+        );
         var flashHtml = (showAnim && tick)
           ? '<div class="flash-overlay ' + tick.flash + '"></div>'
           : '';
@@ -641,7 +699,10 @@
             extremeBadge +
             alertBadge +
             '<div class="sym">' + s.symbol + '</div>' +
-            '<div class="pct">' + rollingPct + '</div>' +
+            '<div class="swap-box">' +
+              '<span class="swap-item swap-pct">' + rollingPct + '</span>' +
+              '<span class="swap-item swap-pts">' + rollingPts + '</span>' +
+            '</div>' +
             '<div class="ltp">' + pricePrefix + rollingPrice + '</div>' +
           '</div>';
       }
