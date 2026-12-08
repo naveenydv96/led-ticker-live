@@ -149,6 +149,35 @@
       padding: 14px;
     }
 
+    /* Rolling Digit (Odometer) Animation */
+    .d-slot {
+      display: inline-block;
+      height: 1.1em;
+      line-height: 1.1em;
+      overflow: hidden;
+      vertical-align: bottom;
+    }
+    .d-track {
+      display: flex;
+      flex-direction: column;
+    }
+    .d-track span {
+      display: block;
+      height: 1.1em;
+      line-height: 1.1em;
+    }
+    @keyframes digit-roll-up {
+      0%   { transform: translateY(0%); }
+      100% { transform: translateY(-50%); }
+    }
+    @keyframes digit-roll-down {
+      0%   { transform: translateY(-50%); }
+      100% { transform: translateY(0%); }
+    }
+    .roll-up   { animation: digit-roll-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .roll-down { animation: digit-roll-down 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    /* Center NIFTY 50 Hero Box */
     .nifty-center-tile {
       position: relative;
       grid-column: 3 / 6;
@@ -180,7 +209,7 @@
       font-size: 2.8vw;
       font-weight: 700;
       color: #facc15;
-      line-height: 1;
+      line-height: 1.1;
       display: flex;
       align-items: center;
       gap: 12px;
@@ -213,15 +242,15 @@
       z-index: 4;
     }
     @keyframes tick-flash-up {
-      0%   { background-color: rgba(74, 222, 128, 0.55); }
+      0%   { background-color: rgba(74, 222, 128, 0.45); }
       100% { background-color: rgba(74, 222, 128, 0); }
     }
     @keyframes tick-flash-down {
-      0%   { background-color: rgba(248, 113, 113, 0.55); }
+      0%   { background-color: rgba(248, 113, 113, 0.45); }
       100% { background-color: rgba(248, 113, 113, 0); }
     }
-    .flash-up   { animation: tick-flash-up 0.9s ease-out forwards; }
-    .flash-down { animation: tick-flash-down 0.9s ease-out forwards; }
+    .flash-up   { animation: tick-flash-up 0.8s ease-out forwards; }
+    .flash-down { animation: tick-flash-down 0.8s ease-out forwards; }
 
     @keyframes pulse-up {
       0%, 100% { box-shadow: inset 0 0 0 2px #86efac, 0 0 12px rgba(74, 222, 128, 0.7); }
@@ -279,14 +308,14 @@
       font-family: 'Barlow', Arial, sans-serif;
       font-variant-numeric: tabular-nums;
       font-weight: 700;
-      line-height: 1.05;
+      line-height: 1.1;
     }
     .ltp {
       font-family: 'Barlow', Arial, sans-serif;
       font-variant-numeric: tabular-nums;
       font-weight: 600;
-      opacity: 0.9;
-      line-height: 1.05;
+      opacity: 0.92;
+      line-height: 1.1;
     }
 
     .layout-nifty .sym { font-size: 1.55vw; }
@@ -337,7 +366,6 @@
   <div id="grid" class="grid layout-nifty"></div>
 
   <script>
-    // Catch any browser error and show it in the top pill
     window.onerror = function(msg) {
       var pill = document.getElementById("index-pill");
       if (pill) {
@@ -347,7 +375,7 @@
     };
 
     var ABNORMAL_THRESHOLD = 2.0;
-    var REFRESH_MS = 5000;
+    var REFRESH_MS = 10000; // 10 seconds for reliable Yahoo updates
 
     var VIEWS = [
       { key: "nifty50",    title: "NIFTY 50",      layout: "layout-nifty",   isIndexView: false, duration: 30000 },
@@ -358,14 +386,15 @@
 
     var currentViewIdx = 0;
     var marketData = null;
-    var prevPrices = {};
-    var tickDir = {};
+
+    // Stores previous values so only changed digits roll
+    var prevState = {};
+    var lastTick = {};
 
     function pad2(n) {
       return n < 10 ? "0" + n : "" + n;
     }
 
-    // Pure math IST clock (UTC + 5:30) — works on every Smart TV browser
     function updateClock() {
       try {
         var now = new Date();
@@ -378,10 +407,36 @@
 
     function formatNum(num) {
       try {
-        return Number(num).toLocaleString("en-IN");
+        return Number(num).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       } catch (e) {
-        return String(num);
+        return Number(num).toFixed(2);
       }
+    }
+
+    // Rolls only the individual digits that changed between oldStr and newStr
+    function buildRollingHtml(newStr, oldStr, isUp, enableAnim) {
+      if (!enableAnim || !oldStr || newStr === oldStr) {
+        return newStr;
+      }
+      var html = "";
+      var lenDiff = newStr.length - oldStr.length;
+      for (var i = 0; i < newStr.length; i++) {
+        var newCh = newStr.charAt(i);
+        var oldIdx = i - lenDiff;
+        var oldCh = (oldIdx >= 0 && oldIdx < oldStr.length) ? oldStr.charAt(oldIdx) : "";
+        var isDigit = newCh >= "0" && newCh <= "9";
+
+        if (isDigit && oldCh !== "" && newCh !== oldCh) {
+          if (isUp) {
+            html += '<span class="d-slot"><span class="d-track roll-up"><span>' + oldCh + '</span><span>' + newCh + '</span></span></span>';
+          } else {
+            html += '<span class="d-slot"><span class="d-track roll-down"><span>' + newCh + '</span><span>' + oldCh + '</span></span></span>';
+          }
+        } else {
+          html += newCh;
+        }
+      }
+      return html;
     }
 
     function getTileColor(pct) {
@@ -405,31 +460,57 @@
     }
 
     function recordTickChanges(data) {
-      tickDir = {};
+      lastTick = {};
       var groups = [data.nifty50, data.banknifty, data.sectors, data.allIndices];
       for (var g = 0; g < groups.length; g++) {
         var list = groups[g] || [];
         for (var i = 0; i < list.length; i++) {
           var item = list[i];
           if (!item) continue;
-          var oldPrice = prevPrices[item.symbol];
-          if (oldPrice !== undefined && item.price !== oldPrice) {
-            tickDir[item.symbol] = item.price > oldPrice ? "flash-up" : "flash-down";
+          var key = item.symbol;
+          var prev = prevState[key];
+          var newPriceStr = formatNum(item.price);
+          var newPctStr = (item.changePct > 0 ? "+" : "") + item.changePct.toFixed(2) + "%";
+
+          if (prev && item.price !== prev.price) {
+            lastTick[key] = {
+              isUp: item.price > prev.price,
+              oldPriceStr: prev.priceStr,
+              oldPctStr: prev.pctStr,
+              flash: item.price > prev.price ? "flash-up" : "flash-down"
+            };
           }
-          prevPrices[item.symbol] = item.price;
+          prevState[key] = {
+            price: item.price,
+            priceStr: newPriceStr,
+            pctStr: newPctStr
+          };
         }
       }
+
       if (data.indices && data.indices.nifty50) {
         var n = data.indices.nifty50;
-        var oldN = prevPrices["__NIFTY_HERO__"];
-        if (oldN !== undefined && n.price !== oldN) {
-          tickDir["__NIFTY_HERO__"] = n.price > oldN ? "flash-up" : "flash-down";
+        var prevN = prevState["__NIFTY_HERO__"];
+        var nPriceStr = n.price.toFixed(2);
+        var nPtsStr = Math.abs(n.change).toFixed(2);
+
+        if (prevN && n.price !== prevN.price) {
+          lastTick["__NIFTY_HERO__"] = {
+            isUp: n.price > prevN.price,
+            oldPriceStr: prevN.priceStr,
+            oldPtsStr: prevN.ptsStr,
+            flash: n.price > prevN.price ? "flash-up" : "flash-down"
+          };
         }
-        prevPrices["__NIFTY_HERO__"] = n.price;
+        prevState["__NIFTY_HERO__"] = {
+          price: n.price,
+          priceStr: nPriceStr,
+          ptsStr: nPtsStr
+        };
       }
     }
 
-    function renderCurrentView(showFlash) {
+    function renderCurrentView(showAnim) {
       if (!marketData) return;
 
       var view = VIEWS[currentViewIdx];
@@ -476,15 +557,30 @@
 
       var html = "";
 
+      // Center NIFTY 50 Hero Box on Slide 1 with rolling digits
       if (view.key === "nifty50" && idxData) {
         var isUp = idxData.change >= 0;
         var triHtml = isUp
           ? '<span class="tri-up">▲</span>'
           : '<span class="tri-down">▼</span>';
-        var pts = Math.abs(idxData.change).toFixed(2);
-        var niftyPrice = idxData.price.toFixed(2);
-        var heroFlash = (showFlash && tickDir["__NIFTY_HERO__"])
-          ? '<div class="flash-overlay ' + tickDir["__NIFTY_HERO__"] + '"></div>'
+        var niftyPriceStr = idxData.price.toFixed(2);
+        var ptsStr = Math.abs(idxData.change).toFixed(2);
+        var heroTick = lastTick["__NIFTY_HERO__"];
+
+        var rollingNiftyPrice = buildRollingHtml(
+          niftyPriceStr,
+          heroTick ? heroTick.oldPriceStr : null,
+          heroTick ? heroTick.isUp : true,
+          showAnim
+        );
+        var rollingNiftyPts = buildRollingHtml(
+          ptsStr,
+          heroTick ? heroTick.oldPtsStr : null,
+          heroTick ? heroTick.isUp : true,
+          showAnim
+        );
+        var heroFlash = (showAnim && heroTick)
+          ? '<div class="flash-overlay ' + heroTick.flash + '"></div>'
           : '';
 
         html +=
@@ -492,9 +588,9 @@
             heroFlash +
             '<div class="nifty-center-title">NIFTY 50</div>' +
             '<div class="nifty-center-value">' +
-              '<span>' + niftyPrice + '</span>' +
+              '<span>' + rollingNiftyPrice + '</span>' +
               triHtml +
-              '<span>' + pts + '</span>' +
+              '<span>' + rollingNiftyPts + '</span>' +
             '</div>' +
           '</div>';
       }
@@ -503,6 +599,9 @@
         var s = items[k];
         var sSign = s.changePct > 0 ? "+" : "";
         var pricePrefix = s.prefix !== undefined ? s.prefix : (view.isIndexView ? "" : "₹");
+        var priceStr = formatNum(s.price);
+        var pctStr = sSign + s.changePct.toFixed(2) + "%";
+        var tick = lastTick[s.symbol];
 
         var abnormalClass = "";
         var alertBadge = "";
@@ -520,8 +619,20 @@
           }
         }
 
-        var flashHtml = (showFlash && tickDir[s.symbol])
-          ? '<div class="flash-overlay ' + tickDir[s.symbol] + '"></div>'
+        var rollingPrice = buildRollingHtml(
+          priceStr,
+          tick ? tick.oldPriceStr : null,
+          tick ? tick.isUp : true,
+          showAnim
+        );
+        var rollingPct = buildRollingHtml(
+          pctStr,
+          tick ? tick.oldPctStr : null,
+          tick ? tick.isUp : true,
+          showAnim
+        );
+        var flashHtml = (showAnim && tick)
+          ? '<div class="flash-overlay ' + tick.flash + '"></div>'
           : '';
 
         html +=
@@ -530,14 +641,13 @@
             extremeBadge +
             alertBadge +
             '<div class="sym">' + s.symbol + '</div>' +
-            '<div class="pct">' + sSign + s.changePct.toFixed(2) + '%</div>' +
-            '<div class="ltp">' + pricePrefix + formatNum(s.price) + '</div>' +
+            '<div class="pct">' + rollingPct + '</div>' +
+            '<div class="ltp">' + pricePrefix + rollingPrice + '</div>' +
           '</div>';
       }
       grid.innerHTML = html;
     }
 
-    // Use XMLHttpRequest for 100% compatibility on older Smart TV browsers
     function fetchMarketData() {
       var xhr = new XMLHttpRequest();
       xhr.open("GET", "/api/nifty50?t=" + new Date().getTime(), true);
