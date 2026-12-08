@@ -87,6 +87,23 @@
     }
     .adv { color: #22c55e; font-weight: 700; }
     .dec { color: #ef4444; font-weight: 700; }
+    .clock-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+      animation: live-blink 1.5s infinite;
+    }
+    @keyframes live-blink {
+      0%, 100% { opacity: 1; }
+      50%      { opacity: 0.3; }
+    }
     .clock { color: #9ca3af; }
 
     .progress-track {
@@ -132,8 +149,9 @@
       padding: 14px;
     }
 
-    /* Center NIFTY 50 Hero Box (spans columns 3-5, rows 4-5) */
+    /* Center NIFTY 50 Hero Box */
     .nifty-center-tile {
+      position: relative;
       grid-column: 3 / 6;
       grid-row: 4 / 6;
       background-color: #060b38;
@@ -147,6 +165,7 @@
       text-align: center;
       z-index: 3;
       padding: 8px;
+      overflow: hidden;
     }
     .nifty-center-title {
       font-family: 'Barlow Condensed', sans-serif;
@@ -185,6 +204,27 @@
       overflow: hidden;
     }
 
+    /* Live 5-Second Tick Flash Overlay */
+    .flash-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 4;
+    }
+    @keyframes tick-flash-up {
+      0%   { background-color: rgba(74, 222, 128, 0.55); }
+      100% { background-color: rgba(74, 222, 128, 0); }
+    }
+    @keyframes tick-flash-down {
+      0%   { background-color: rgba(248, 113, 113, 0.55); }
+      100% { background-color: rgba(248, 113, 113, 0); }
+    }
+    .flash-up   { animation: tick-flash-up 0.9s ease-out forwards; }
+    .flash-down { animation: tick-flash-down 0.9s ease-out forwards; }
+
     @keyframes pulse-up {
       0%, 100% { box-shadow: inset 0 0 0 2px #86efac, 0 0 12px rgba(74, 222, 128, 0.7); }
       50%      { box-shadow: inset 0 0 0 3px #fef08a, 0 0 20px rgba(250, 204, 21, 0.9); }
@@ -212,6 +252,7 @@
       padding: 1px 4px;
       border-radius: 3px;
       line-height: 1.1;
+      z-index: 5;
     }
     .high-badge { background-color: #fef08a; color: #0b0e14; }
     .low-badge  { background-color: #fecaca; color: #7f1d1d; }
@@ -223,6 +264,7 @@
       font-size: 0.85vw;
       color: #fef08a;
       line-height: 1;
+      z-index: 5;
     }
 
     .sym {
@@ -284,7 +326,10 @@
         <span id="dot-2" class="dot"></span>
         <span id="dot-3" class="dot"></span>
       </div>
-      <span id="clock" class="clock">--:--:-- IST</span>
+      <div class="clock-wrap">
+        <span class="live-dot"></span>
+        <span id="clock" class="clock">--:--:-- IST</span>
+      </div>
     </div>
   </div>
 
@@ -296,6 +341,7 @@
 
   <script>
     var ABNORMAL_THRESHOLD = 2.0;
+    var REFRESH_MS = 5000; // 5-second live tick interval
 
     var VIEWS = [
       { key: "nifty50",    title: "NIFTY 50",      layout: "layout-nifty",   isIndexView: false, duration: 30000 },
@@ -306,6 +352,8 @@
 
     var currentViewIdx = 0;
     var marketData = null;
+    var prevPrices = {};
+    var tickDir = {};
 
     function getTileColor(pct) {
       if (pct >= 2.0) return "#15803d";
@@ -335,7 +383,32 @@
       bar.style.width = "100%";
     }
 
-    function renderCurrentView() {
+    function recordTickChanges(data) {
+      tickDir = {};
+      var groups = [data.nifty50, data.banknifty, data.sectors, data.allIndices];
+      for (var g = 0; g < groups.length; g++) {
+        var list = groups[g] || [];
+        for (var i = 0; i < list.length; i++) {
+          var item = list[i];
+          if (!item) continue;
+          var oldPrice = prevPrices[item.symbol];
+          if (oldPrice !== undefined && item.price !== oldPrice) {
+            tickDir[item.symbol] = item.price > oldPrice ? "flash-up" : "flash-down";
+          }
+          prevPrices[item.symbol] = item.price;
+        }
+      }
+      if (data.indices && data.indices.nifty50) {
+        var n = data.indices.nifty50;
+        var oldN = prevPrices["__NIFTY_HERO__"];
+        if (oldN !== undefined && n.price !== oldN) {
+          tickDir["__NIFTY_HERO__"] = n.price > oldN ? "flash-up" : "flash-down";
+        }
+        prevPrices["__NIFTY_HERO__"] = n.price;
+      }
+    }
+
+    function renderCurrentView(showFlash) {
       if (!marketData) return;
 
       var view = VIEWS[currentViewIdx];
@@ -348,134 +421,3 @@
 
       document.getElementById("view-title").textContent = view.title;
       for (var i = 0; i < VIEWS.length; i++) {
-        var dot = document.getElementById("dot-" + i);
-        if (dot) {
-          dot.className = i === currentViewIdx ? "dot active" : "dot";
-        }
-      }
-
-      var idxData = null;
-      if (marketData.indices) {
-        idxData = view.key === "banknifty"
-          ? marketData.indices.banknifty
-          : marketData.indices.nifty50;
-      }
-
-      if (idxData) {
-        var sign = idxData.change >= 0 ? "+" : "";
-        var pill = document.getElementById("index-pill");
-        var prefix = view.isIndexView ? "NIFTY " : "";
-        pill.textContent = prefix + idxData.price.toLocaleString("en-IN") + " (" + sign + idxData.changePct.toFixed(2) + "%)";
-        pill.style.color = idxData.change >= 0 ? "#22c55e" : "#ef4444";
-      }
-
-      var adv = 0, dec = 0;
-      for (var j = 0; j < items.length; j++) {
-        if (items[j].changePct > 0) adv++;
-        else if (items[j].changePct < 0) dec++;
-      }
-      document.getElementById("adv-dec").innerHTML =
-        '<span class="adv">▲ ' + adv + '</span> &nbsp;|&nbsp; <span class="dec">▼ ' + dec + '</span>';
-
-      var grid = document.getElementById("grid");
-      grid.className = "grid " + view.layout;
-
-      var html = "";
-
-      // Add the Center NIFTY 50 Hero Box on Slide 1
-      if (view.key === "nifty50" && idxData) {
-        var isUp = idxData.change >= 0;
-        var triHtml = isUp
-          ? '<span class="tri-up">▲</span>'
-          : '<span class="tri-down">▼</span>';
-        var pts = Math.abs(idxData.change).toFixed(2);
-        var niftyPrice = idxData.price.toFixed(2);
-
-        html +=
-          '<div class="nifty-center-tile">' +
-            '<div class="nifty-center-title">NIFTY 50</div>' +
-            '<div class="nifty-center-value">' +
-              '<span>' + niftyPrice + '</span>' +
-              triHtml +
-              '<span>' + pts + '</span>' +
-            '</div>' +
-          '</div>';
-      }
-
-      for (var k = 0; k < items.length; k++) {
-        var s = items[k];
-        var sSign = s.changePct > 0 ? "+" : "";
-        var pricePrefix = s.prefix !== undefined ? s.prefix : (view.isIndexView ? "" : "₹");
-
-        var abnormalClass = "";
-        var alertBadge = "";
-        var extremeBadge = "";
-
-        if (!view.isIndexView) {
-          if (Math.abs(s.changePct) >= ABNORMAL_THRESHOLD) {
-            abnormalClass = s.changePct > 0 ? "abnormal-up" : "abnormal-down";
-            alertBadge = '<span class="alert-badge">⚡</span>';
-          }
-          if (s.isDayHigh) {
-            extremeBadge = '<span class="high-badge">H</span>';
-          } else if (s.isDayLow) {
-            extremeBadge = '<span class="low-badge">L</span>';
-          }
-        }
-
-        html +=
-          '<div class="tile ' + abnormalClass + '" style="background-color:' + getTileColor(s.changePct) + '">' +
-            extremeBadge +
-            alertBadge +
-            '<div class="sym">' + s.symbol + '</div>' +
-            '<div class="pct">' + sSign + s.changePct.toFixed(2) + '%</div>' +
-            '<div class="ltp">' + pricePrefix + s.price.toLocaleString("en-IN") + '</div>' +
-          '</div>';
-      }
-      grid.innerHTML = html;
-    }
-
-    function fetchMarketData() {
-      fetch("/api/nifty50")
-        .then(function(res) {
-          if (!res.ok) throw new Error("API " + res.status);
-          return res.json();
-        })
-        .then(function(data) {
-          if (data.error) throw new Error(data.error);
-          marketData = data;
-          renderCurrentView();
-        })
-        .catch(function(err) {
-          var pill = document.getElementById("index-pill");
-          pill.textContent = "Error: " + err.message;
-          pill.style.color = "#ef4444";
-        });
-    }
-
-    function scheduleNextRotation() {
-      var duration = VIEWS[currentViewIdx].duration;
-      restartProgressBar(duration);
-
-      setTimeout(function() {
-        var grid = document.getElementById("grid");
-        grid.style.opacity = "0";
-        setTimeout(function() {
-          currentViewIdx = (currentViewIdx + 1) % VIEWS.length;
-          renderCurrentView();
-          grid.style.opacity = "1";
-          scheduleNextRotation();
-        }, 250);
-      }, duration);
-    }
-
-    updateClock();
-    setInterval(updateClock, 1000);
-
-    fetchMarketData();
-    setInterval(fetchMarketData, 15000);
-
-    scheduleNextRotation();
-  </script>
-</body>
-</html>
