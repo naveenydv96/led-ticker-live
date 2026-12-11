@@ -37,7 +37,8 @@ export default async function handler(req, res) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
     try {
-      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=1d`;
+      // Use range=5d so we always have yesterday's exact closing candle
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=5d`;
       const response = await fetch(url, {
         headers: { "User-Agent": "Mozilla/5.0" },
         signal: controller.signal
@@ -46,11 +47,18 @@ export default async function handler(req, res) {
       if (!response.ok) return null;
 
       const data = await response.json();
-      const meta = data?.chart?.result?.[0]?.meta;
+      const result = data?.chart?.result?.[0];
+      const meta = result?.meta;
       if (!meta || meta.regularMarketPrice == null) return null;
 
       const price = meta.regularMarketPrice;
-      const prevClose = meta.chartPreviousClose || meta.previousClose;
+      const closes = (result?.indicators?.quote?.[0]?.close || []).filter((v) => v != null);
+
+      // Prioritize actual previousClose, then yesterday's candle, and chartPreviousClose last
+      const prevClose =
+        meta.previousClose ||
+        (closes.length >= 2 ? closes[closes.length - 2] : meta.chartPreviousClose);
+
       const dayHigh = meta.regularMarketDayHigh || null;
       const dayLow = meta.regularMarketDayLow || null;
       const change = price - prevClose;
@@ -133,7 +141,6 @@ export default async function handler(req, res) {
     const stockMap = new Map();
     stockResults.filter(Boolean).forEach((item) => stockMap.set(item.symbol, item));
 
-    // 4-second cache to support 5-second live tick polling
     res.setHeader("Cache-Control", "s-maxage=4, stale-while-revalidate=2");
     res.status(200).json({
       indices: {
