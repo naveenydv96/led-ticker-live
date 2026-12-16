@@ -68,9 +68,11 @@ export default async function handler(req, res) {
       const timestamps = result?.timestamp || [];
       const closes = result?.indicators?.quote?.[0]?.close || [];
 
-      // Find the most recent valid close strictly BEFORE today's exchange date
-      let prevClose = null;
-      if (marketDate && timestamps.length > 0) {
+      // 1. Prioritize official exchange previousClose first
+      let prevClose = meta.previousClose || null;
+
+      // 2. Fallback to the most recent valid candle strictly before today's date
+      if (prevClose == null && marketDate && timestamps.length > 0) {
         for (let i = timestamps.length - 1; i >= 0; i--) {
           if (closes[i] == null) continue;
           const candleDate = getExchangeDate(timestamps[i], gmtOffset);
@@ -81,9 +83,9 @@ export default async function handler(req, res) {
         }
       }
 
-      // Fallbacks if timestamp matching didn't find a prior candle
+      // 3. Last resort fallback
       if (prevClose == null) {
-        prevClose = meta.previousClose || meta.chartPreviousClose;
+        prevClose = meta.chartPreviousClose;
       }
 
       const dayHigh = meta.regularMarketDayHigh || null;
@@ -94,6 +96,7 @@ export default async function handler(req, res) {
       return {
         symbol: displaySymbol,
         price: Number(price.toFixed(2)),
+        prevClose: Number(prevClose.toFixed(2)),
         change: Number(change.toFixed(2)),
         changePct: Number(changePct.toFixed(2)),
         isDayHigh: Boolean(dayHigh && dayHigh > 0 && price >= dayHigh * 0.997),
