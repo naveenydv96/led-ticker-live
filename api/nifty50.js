@@ -33,11 +33,19 @@ export default async function handler(req, res) {
     { symbol: "^CNXFIN", name: "NIFTY FIN SERV" }
   ];
 
+  function getExchangeDate(unixSec, gmtOffsetSec) {
+    const d = new Date((unixSec + (gmtOffsetSec || 0)) * 1000);
+    return (
+      d.getUTCFullYear() + "-" +
+      String(d.getUTCMonth() + 1).padStart(2, "0") + "-" +
+      String(d.getUTCDate()).padStart(2, "0")
+    );
+  }
+
   async function fetchQuote(yahooSymbol, displaySymbol) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
     try {
-      // Use range=5d so we always have yesterday's exact closing candle
       const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=5d`;
       const response = await fetch(url, {
         headers: { "User-Agent": "Mozilla/5.0" },
@@ -52,12 +60,31 @@ export default async function handler(req, res) {
       if (!meta || meta.regularMarketPrice == null) return null;
 
       const price = meta.regularMarketPrice;
-      const closes = (result?.indicators?.quote?.[0]?.close || []).filter((v) => v != null);
+      const gmtOffset = meta.gmtoffset ?? 19800; // Default IST (+5:30)
+      const marketDate = meta.regularMarketTime
+        ? getExchangeDate(meta.regularMarketTime, gmtOffset)
+        : null;
 
-      // Prioritize actual previousClose, then yesterday's candle, and chartPreviousClose last
-      const prevClose =
-        meta.previousClose ||
-        (closes.length >= 2 ? closes[closes.length - 2] : meta.chartPreviousClose);
+      const timestamps = result?.timestamp || [];
+      const closes = result?.indicators?.quote?.[0]?.close || [];
+
+      // Find the most recent valid close strictly BEFORE today's exchange date
+      let prevClose = null;
+      if (marketDate && timestamps.length > 0) {
+        for (let i = timestamps.length - 1; i >= 0; i--) {
+          if (closes[i] == null) continue;
+          const candleDate = getExchangeDate(timestamps[i], gmtOffset);
+          if (candleDate < marketDate) {
+            prevClose = closes[i];
+            break;
+          }
+        }
+      }
+
+      // Fallbacks if timestamp matching didn't find a prior candle
+      if (prevClose == null) {
+        prevClose = meta.previousClose || meta.chartPreviousClose;
+      }
 
       const dayHigh = meta.regularMarketDayHigh || null;
       const dayLow = meta.regularMarketDayLow || null;
@@ -78,7 +105,6 @@ export default async function handler(req, res) {
     }
   }
 
-  // Fetch in batches of 20 to avoid Yahoo rate-limits and Vercel timeouts
   async function fetchInBatches(tasks, batchSize = 20) {
     const results = [];
     for (let i = 0; i < tasks.length; i += batchSize) {
