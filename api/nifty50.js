@@ -33,20 +33,12 @@ export default async function handler(req, res) {
     { symbol: "^CNXFIN", name: "NIFTY FIN SERV" }
   ];
 
-  function getExchangeDate(unixSec, gmtOffsetSec) {
-    const d = new Date((unixSec + (gmtOffsetSec || 0)) * 1000);
-    return (
-      d.getUTCFullYear() + "-" +
-      String(d.getUTCMonth() + 1).padStart(2, "0") + "-" +
-      String(d.getUTCDate()).padStart(2, "0")
-    );
-  }
-
   async function fetchQuote(yahooSymbol, displaySymbol) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
     try {
-      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=1d&range=5d`;
+      // range=1d&interval=15m forces Yahoo to return yesterday's exact 1D chartPreviousClose
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?interval=15m&range=1d`;
       const response = await fetch(url, {
         headers: { "User-Agent": "Mozilla/5.0" },
         signal: controller.signal
@@ -55,39 +47,11 @@ export default async function handler(req, res) {
       if (!response.ok) return null;
 
       const data = await response.json();
-      const result = data?.chart?.result?.[0];
-      const meta = result?.meta;
+      const meta = data?.chart?.result?.[0]?.meta;
       if (!meta || meta.regularMarketPrice == null) return null;
 
       const price = meta.regularMarketPrice;
-      const gmtOffset = meta.gmtoffset ?? 19800; // Default IST (+5:30)
-      const marketDate = meta.regularMarketTime
-        ? getExchangeDate(meta.regularMarketTime, gmtOffset)
-        : null;
-
-      const timestamps = result?.timestamp || [];
-      const closes = result?.indicators?.quote?.[0]?.close || [];
-
-      // 1. Prioritize official exchange previousClose first
-      let prevClose = meta.previousClose || null;
-
-      // 2. Fallback to the most recent valid candle strictly before today's date
-      if (prevClose == null && marketDate && timestamps.length > 0) {
-        for (let i = timestamps.length - 1; i >= 0; i--) {
-          if (closes[i] == null) continue;
-          const candleDate = getExchangeDate(timestamps[i], gmtOffset);
-          if (candleDate < marketDate) {
-            prevClose = closes[i];
-            break;
-          }
-        }
-      }
-
-      // 3. Last resort fallback
-      if (prevClose == null) {
-        prevClose = meta.chartPreviousClose;
-      }
-
+      const prevClose = meta.chartPreviousClose || meta.previousClose;
       const dayHigh = meta.regularMarketDayHigh || null;
       const dayLow = meta.regularMarketDayLow || null;
       const change = price - prevClose;
