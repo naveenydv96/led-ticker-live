@@ -1,69 +1,22 @@
 export default async function handler(request, response) {
-  const domains = {
-    NIFTY: 'nseindia.com',
-    SENSEX: 'bseindia.com',
-    BANKNIFTY: 'nseindia.com',
-    ADANIENT: 'adanienterprises.com',
-    ADANIPORTS: 'adaniports.com',
-    APOLLOHOSP: 'apollohospitals.com',
-    ASIANPAINT: 'asianpaints.com',
-    AXISBANK: 'axisbank.com',
-    'BAJAJ-AUTO': 'bajajauto.com',
-    BAJFINANCE: 'bajajfinserv.in',
-    BAJAJFINSV: 'bajajfinserv.in',
-    BEL: 'bel-india.in',
-    BHARTIARTL: 'airtel.in',
-    CIPLA: 'cipla.com',
-    COALINDIA: 'coalindia.in',
-    DRREDDY: 'drreddys.com',
-    EICHERMOT: 'eichermotors.com',
-    ETERNAL: 'eternal.com',
-    GRASIM: 'grasim.com',
-    HCLTECH: 'hcltech.com',
-    HDFCBANK: 'hdfcbank.com',
-    HDFCLIFE: 'hdfclife.com',
-    HINDALCO: 'hindalco.com',
-    HINDUNILVR: 'hul.co.in',
-    ICICIBANK: 'icicibank.com',
-    INDIGO: 'goindigo.in',
-    INFY: 'infosys.com',
-    ITC: 'itcportal.com',
-    JIOFIN: 'jfs.in',
-    JSWSTEEL: 'jsw.in',
-    KOTAKBANK: 'kotak.com',
-    LT: 'larsentoubro.com',
-    'M&M': 'mahindra.com',
-    MARUTI: 'marutisuzuki.com',
-    MAXHEALTH: 'maxhealthcare.in',
-    NESTLEIND: 'nestle.in',
-    NTPC: 'ntpc.co.in',
-    ONGC: 'ongcindia.com',
-    POWERGRID: 'powergrid.in',
-    RELIANCE: 'ril.com',
-    SBILIFE: 'sbilife.co.in',
-    SBIN: 'sbi.co.in',
-    SHRIRAMFIN: 'shriramfinance.in',
-    SUNPHARMA: 'sunpharma.com',
-    TATACONSUM: 'tataconsumer.com',
-    TATAMOTORS: 'tatamotors.com',
-    TATASTEEL: 'tatasteel.com',
-    TCS: 'tcs.com',
-    TECHM: 'techmahindra.com',
-    TITAN: 'titancompany.in',
-    TRENT: 'trentlimited.com',
-    ULTRACEMCO: 'ultratechcement.com',
-    WIPRO: 'wipro.com'
-  };
-
   const indices = [
     { name: 'NIFTY', ticker: '^NSEI' },
     { name: 'SENSEX', ticker: '^BSESN' },
     { name: 'BANKNIFTY', ticker: '^NSEBANK' }
   ];
 
-  const nifty50 = Object.keys(domains)
-    .filter((k) => !['NIFTY', 'SENSEX', 'BANKNIFTY'].includes(k))
-    .map((sym) => ({ name: sym, ticker: `${sym}.NS` }));
+  const nifty50 = [
+    'ADANIENT', 'ADANIPORTS', 'APOLLOHOSP', 'ASIANPAINT', 'AXISBANK',
+    'BAJAJ-AUTO', 'BAJFINANCE', 'BAJAJFINSV', 'BEL', 'BHARTIARTL',
+    'CIPLA', 'COALINDIA', 'DRREDDY', 'EICHERMOT', 'ETERNAL',
+    'GRASIM', 'HCLTECH', 'HDFCBANK', 'HDFCLIFE', 'HINDALCO',
+    'HINDUNILVR', 'ICICIBANK', 'INDIGO', 'INFY', 'ITC',
+    'JIOFIN', 'JSWSTEEL', 'KOTAKBANK', 'LT', 'M&M',
+    'MARUTI', 'MAXHEALTH', 'NESTLEIND', 'NTPC', 'ONGC',
+    'POWERGRID', 'RELIANCE', 'SBILIFE', 'SBIN', 'SHRIRAMFIN',
+    'SUNPHARMA', 'TATACONSUM', 'TATAMOTORS', 'TATASTEEL', 'TCS',
+    'TECHM', 'TITAN', 'TRENT', 'ULTRACEMCO', 'WIPRO'
+  ].map((sym) => ({ name: sym, ticker: `${sym}.NS` }));
 
   const fetchWithTimeout = async (url, ms = 3500) => {
     const controller = new AbortController();
@@ -128,12 +81,7 @@ export default async function handler(request, response) {
       percentDisplay = `(${pct}%)`;
     }
 
-    const domain = domains[item.name];
-    const logoTag = domain
-      ? `<img class="logo" src="https://www.google.com/s2/favicons?domain=${domain}&sz=128" onerror="this.style.display='none'" alt="" />`
-      : '';
-
-    return `<span class="stock-chip" style="color: ${color};">${logoTag}${item.name} ${item.price.toFixed(2)} ${trend} ${percentDisplay}</span>`;
+    return `<span style="color: ${color};">${item.name} ${item.price.toFixed(2)} ${trend} ${percentDisplay}</span>`;
   };
 
   try {
@@ -190,20 +138,6 @@ export default async function handler(request, response) {
             .ticker-item {
               display: flex;
               align-items: center;
-              flex-shrink: 0;
-            }
-            .stock-chip {
-              display: inline-flex;
-              align-items: center;
-            }
-            .logo {
-              width: 42px;
-              height: 42px;
-              border-radius: 50%;
-              background-color: #ffffff;
-              padding: 3px;
-              margin-right: 12px;
-              object-fit: contain;
               flex-shrink: 0;
             }
             @keyframes ticker {
