@@ -18,31 +18,41 @@ export default async function handler(request, response) {
     'TECHM', 'TITAN', 'TRENT', 'ULTRACEMCO', 'WIPRO'
   ].map((sym) => ({ name: sym, ticker: `${sym}.NS` }));
 
-  const fetchQuote = async (item) => {
-    try {
-      const res = await fetch(
-        `https://query1.finance.yahoo.com/v8/finance/chart/${item.ticker}?ts=${Date.now()}`,
-        {
-          headers: {
-            'User-Agent': 'Mozilla/5.0',
-            'Cache-Control': 'no-cache, no-store, must-revalidate'
-          },
-          cache: 'no-store'
-        }
-      );
-      const data = await res.json();
-      const meta = data.chart.result[0].meta;
-      const price = meta.regularMarketPrice;
-      const previousClose = meta.chartPreviousClose;
-      if (price == null || !previousClose) return null;
+  const fetchQuote = async (item, useBackup = false) => {
+    const hosts = useBackup
+      ? ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']
+      : ['query1.finance.yahoo.com'];
 
-      const priceChange = price - previousClose;
-      const percentNum = (priceChange / previousClose) * 100;
+    for (const host of hosts) {
+      try {
+        const encoded = encodeURIComponent(item.ticker);
+        const res = await fetch(
+          `https://${host}/v8/finance/chart/${encoded}?ts=${Date.now()}`,
+          {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+              'Cache-Control': 'no-cache, no-store, must-revalidate'
+            },
+            cache: 'no-store'
+          }
+        );
+        if (!res.ok) continue;
 
-      return { name: item.name, price, priceChange, percentNum };
-    } catch {
-      return null;
+        const data = await res.json();
+        const meta = data?.chart?.result?.[0]?.meta;
+        const price = meta?.regularMarketPrice;
+        const previousClose = meta?.chartPreviousClose ?? meta?.previousClose;
+        if (price == null || !previousClose) continue;
+
+        const priceChange = price - previousClose;
+        const percentNum = (priceChange / previousClose) * 100;
+
+        return { name: item.name, price, priceChange, percentNum };
+      } catch {
+        continue;
+      }
     }
+    return null;
   };
 
   const formatItem = (item) => {
@@ -65,10 +75,9 @@ export default async function handler(request, response) {
   };
 
   try {
-    const [indexResults, stockResults] = await Promise.all([
-      Promise.all(indices.map(fetchQuote)),
-      Promise.all(nifty50.map(fetchQuote))
-    ]);
+    // Fetch indices first with backup host so they never get dropped
+    const indexResults = await Promise.all(indices.map((idx) => fetchQuote(idx, true)));
+    const stockResults = await Promise.all(nifty50.map((stk) => fetchQuote(stk, false)));
 
     const validIndices = indexResults.filter(Boolean);
     const validStocks = stockResults
