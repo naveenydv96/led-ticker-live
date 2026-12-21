@@ -1,63 +1,86 @@
 export default async function handler(request, response) {
-  const watchlist = [
+  const indices = [
     { name: 'NIFTY', ticker: '^NSEI' },
     { name: 'SENSEX', ticker: '^BSESN' },
-    { name: 'BANKNIFTY', ticker: '^NSEBANK' },
-    { name: 'RELIANCE', ticker: 'RELIANCE.NS' },
-    { name: 'HDFC', ticker: 'HDFCBANK.NS' },
-      { name: 'NIFTY', ticker: '^NSEI' },
-    { name: 'INFY', ticker: 'INFY.NS' },
-    { name: 'ICICI', ticker: 'ICICIBANK.NS' },
-    { name: 'SBI', ticker: 'SBIN.NS' },
-    { name: 'AIRTEL', ticker: 'BHARTIARTL.NS' }
+    { name: 'BANKNIFTY', ticker: '^NSEBANK' }
   ];
 
-  try {
-    const fetchPromises = watchlist.map(async (stock) => {
-      try {
-        const liveTimestamp = Date.now();
-        const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${stock.ticker}?ts=${liveTimestamp}`, {
-          headers: { 
+  const nifty50 = [
+    'ADANIENT', 'ADANIPORTS', 'APOLLOHOSP', 'ASIANPAINT', 'AXISBANK',
+    'BAJAJ-AUTO', 'BAJFINANCE', 'BAJAJFINSV', 'BEL', 'BHARTIARTL',
+    'CIPLA', 'COALINDIA', 'DRREDDY', 'EICHERMOT', 'ETERNAL',
+    'GRASIM', 'HCLTECH', 'HDFCBANK', 'HDFCLIFE', 'HINDALCO',
+    'HINDUNILVR', 'ICICIBANK', 'INDIGO', 'INFY', 'ITC',
+    'JIOFIN', 'JSWSTEEL', 'KOTAKBANK', 'LT', 'M&M',
+    'MARUTI', 'MAXHEALTH', 'NESTLEIND', 'NTPC', 'ONGC',
+    'POWERGRID', 'RELIANCE', 'SBILIFE', 'SBIN', 'SHRIRAMFIN',
+    'SUNPHARMA', 'TATACONSUM', 'TATAMOTORS', 'TATASTEEL', 'TCS',
+    'TECHM', 'TITAN', 'TRENT', 'ULTRACEMCO', 'WIPRO'
+  ].map((sym) => ({ name: sym, ticker: `${sym}.NS` }));
+
+  const fetchQuote = async (item) => {
+    try {
+      const res = await fetch(
+        `https://query1.finance.yahoo.com/v8/finance/chart/${item.ticker}?ts=${Date.now()}`,
+        {
+          headers: {
             'User-Agent': 'Mozilla/5.0',
             'Cache-Control': 'no-cache, no-store, must-revalidate'
           },
-          cache: 'no-store' 
-        });
-        const data = await res.json();
-        
-        const meta = data.chart.result[0].meta;
-        const price = meta.regularMarketPrice;
-        const previousClose = meta.chartPreviousClose;
-        
-        const priceChange = price - previousClose;
-        const percentChange = ((priceChange / previousClose) * 100).toFixed(2);
-        
-        let trend = '';
-        let color = '#FFFFFF'; 
-        let percentDisplay = '';
-        
-        if (priceChange > 0) {
-          trend = '▲';
-          color = '#00FF00'; 
-          percentDisplay = `(+${percentChange}%)`;
-        } else if (priceChange < 0) {
-          trend = '▼';
-          color = '#FF0000'; 
-          percentDisplay = `(${percentChange}%)`;
-        } else {
-          percentDisplay = `(0.00%)`;
+          cache: 'no-store'
         }
+      );
+      const data = await res.json();
+      const meta = data.chart.result[0].meta;
+      const price = meta.regularMarketPrice;
+      const previousClose = meta.chartPreviousClose;
+      if (price == null || !previousClose) return null;
 
-        return `<span style="color: ${color};">${stock.name} ${price.toFixed(2)} ${trend} ${percentDisplay}</span>`;
-      } catch (err) {
-        return `<span style="color: #FFFFFF;">${stock.name} N/A</span>`; 
-      }
-    });
+      const priceChange = price - previousClose;
+      const percentNum = (priceChange / previousClose) * 100;
 
-    const results = await Promise.all(fetchPromises);
-    
+      return { name: item.name, price, priceChange, percentNum };
+    } catch {
+      return null;
+    }
+  };
+
+  const formatItem = (item) => {
+    const pct = item.percentNum.toFixed(2);
+    let trend = '';
+    let color = '#FFFFFF';
+    let percentDisplay = '(0.00%)';
+
+    if (item.priceChange > 0) {
+      trend = '▲';
+      color = '#00FF00';
+      percentDisplay = `(+${pct}%)`;
+    } else if (item.priceChange < 0) {
+      trend = '▼';
+      color = '#FF0000';
+      percentDisplay = `(${pct}%)`;
+    }
+
+    return `<span style="color: ${color};">${item.name} ${item.price.toFixed(2)} ${trend} ${percentDisplay}</span>`;
+  };
+
+  try {
+    const [indexResults, stockResults] = await Promise.all([
+      Promise.all(indices.map(fetchQuote)),
+      Promise.all(nifty50.map(fetchQuote))
+    ]);
+
+    const validIndices = indexResults.filter(Boolean);
+    const validStocks = stockResults
+      .filter(Boolean)
+      .sort((a, b) => b.percentNum - a.percentNum);
+
+    const top3 = validStocks.slice(0, 3);
+    const bottom3 = validStocks.slice(-3).reverse();
+
+    const finalFeed = [...validIndices, ...top3, ...bottom3].map(formatItem);
     const separator = ' &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ';
-    const singleText = results.join(separator) + separator;
+    const singleText = finalFeed.join(separator) + separator;
 
     const htmlDesign = `
       <!DOCTYPE html>
@@ -67,13 +90,13 @@ export default async function handler(request, response) {
           <style>
             @import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@700&family=Geist:wght@700&display=swap');
 
-            body { 
-              background-color: black; 
-              color: white; 
+            body {
+              background-color: black;
+              color: white;
               font-family: 'Geist', 'Geist Mono', sans-serif;
               font-variant-numeric: tabular-nums;
               font-weight: 700;
-              font-size: 50px; 
+              font-size: 50px;
               margin: 0;
               height: 100vh;
               display: flex;
@@ -84,7 +107,7 @@ export default async function handler(request, response) {
             .ticker-wrap {
               display: flex;
               width: max-content;
-              animation: ticker 50s linear infinite;
+              animation: ticker 30s linear infinite;
             }
             .ticker-item {
               display: flex;
@@ -110,7 +133,6 @@ export default async function handler(request, response) {
     response.setHeader('Expires', '0');
     response.setHeader('Content-Type', 'text/html');
     response.status(200).send(htmlDesign);
-
   } catch (error) {
     response.status(500).send("<html><body style='color:red; font-size:40px;'>WAITING FOR DATA...</body></html>");
   }
