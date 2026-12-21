@@ -65,6 +65,22 @@ export default async function handler(request, response) {
     .filter((k) => !['NIFTY', 'SENSEX', 'BANKNIFTY'].includes(k))
     .map((sym) => ({ name: sym, ticker: `${sym}.NS` }));
 
+  const fetchWithTimeout = async (url, ms = 3500) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    try {
+      return await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          'Cache-Control': 'no-cache, no-store, must-revalidate'
+        }
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   const fetchQuote = async (item, useBackup = false) => {
     const hosts = useBackup
       ? ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']
@@ -73,15 +89,9 @@ export default async function handler(request, response) {
     for (const host of hosts) {
       try {
         const encoded = encodeURIComponent(item.ticker);
-        const res = await fetch(
+        const res = await fetchWithTimeout(
           `https://${host}/v8/finance/chart/${encoded}?ts=${Date.now()}`,
-          {
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-              'Cache-Control': 'no-cache, no-store, must-revalidate'
-            },
-            cache: 'no-store'
-          }
+          3500
         );
         if (!res.ok) continue;
 
@@ -127,11 +137,17 @@ export default async function handler(request, response) {
   };
 
   try {
-    const indexResults = await Promise.all(indices.map((idx) => fetchQuote(idx, true)));
-    const stockResults = await Promise.all(nifty50.map((stk) => fetchQuote(stk, false)));
+    const [indexSettled, stockSettled] = await Promise.all([
+      Promise.allSettled(indices.map((idx) => fetchQuote(idx, true))),
+      Promise.allSettled(nifty50.map((stk) => fetchQuote(stk, false)))
+    ]);
 
-    const validIndices = indexResults.filter(Boolean);
-    const validStocks = stockResults
+    const validIndices = indexSettled
+      .map((r) => (r.status === 'fulfilled' ? r.value : null))
+      .filter(Boolean);
+
+    const validStocks = stockSettled
+      .map((r) => (r.status === 'fulfilled' ? r.value : null))
       .filter(Boolean)
       .sort((a, b) => b.percentNum - a.percentNum);
 
@@ -140,7 +156,9 @@ export default async function handler(request, response) {
 
     const finalFeed = [...validIndices, ...top3, ...bottom3].map(formatItem);
     const separator = ' &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ';
-    const singleText = finalFeed.join(separator) + separator;
+    const singleText = finalFeed.length
+      ? finalFeed.join(separator) + separator
+      : '<span style="color: #FFFFFF;">MARKET DATA LOADING...</span>' + separator;
 
     const htmlDesign = `
       <!DOCTYPE html>
@@ -203,9 +221,12 @@ export default async function handler(request, response) {
       </html>
     `;
 
-    response.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    response.setHeader('Pragma', 'no-cache');
-    response.setHeader('Expires', '0');
+    response.setHeader('Cache-Control', 's-maxage=15, stale-while-revalidate=30');
     response.setHeader('Content-Type', 'text/html');
     response.status(200).send(htmlDesign);
   } catch (error) {
+    response
+      .status(500)
+      .send(`<html><body style='background:black;color:red;font-size:30px;'>ERROR: ${error.message}</body></html>`);
+  }
+}
